@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="PrinScaX product catalog: guided printing, document scanning, phone transfers, station operations, and optional central management and student wallet.">
+  <title>PrinScaX | Product Catalog</title>
+  <style>
+    :root {
+      --navy: #102b67;
+      --blue: #1d58a8;
+      --green: #2eaa42;
+      --deep-green: #176d47;
+      --gold: #f5b82e;
+      --ink: #1b2b45;
+      --muted: #596b7d;
+      --paper: #fffdf7;
+      --mint: #eaf6e9;
+      --line: #dce6de;
+      --pale-blue: #edf4fb;
+    }
+    * { box-sizing: border-box; }
+    @page { size: A4 portrait; margin: 0; }
+    html { background: #e8eee8; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #e8eee8;
+      font-family: Arial, Helvetica, sans-serif;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    main { padding: 14px 0; }
+    .page {
+      position: relative;
+      width: 210mm;
+      height: 297mm;
+      margin: 0 auto 16px;
+      padding: 15mm 15mm 18mm;
+      overflow: hidden;
+      background: var(--paper);
+      box-shadow: 0 10px 38px #102b6725;
+      page-break-after: always;
+      break-after: page;
+    }
+    .page:last-child { page-break-after: auto; break-after: auto; }
+    .page h1, .page h2, .page h3, .page p { position: relative; z-index: 1; }
+    .eyebrow {
+      margin: 0 0 3mm;
+      color: var(--deep-green);
+      font-size: 8.5pt;
+      line-height: 1.2;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    h1 { margin: 0; color: white; font-size: 34pt; line-height: 1.02; letter-spacing: -1px; }
+    h1 span { color: #b6f27d; }
+    h2 { margin: 0 0 4mm; color: var(--navy); font-size: 25pt; line-height: 1.08; letter-spacing: -.5px; }
+    h3 { margin: 0 0 1.5mm; color: var(--navy); font-size: 11pt; line-height: 1.2; }
+    p { margin: 0 0 3mm; font-size: 9.5pt; line-height: 1.43; }
+    .lead { color: var(--muted); font-size: 11pt; line-height: 1.48; }
+    .small { color: var(--muted); font-size: 8.2pt; line-height: 1.42; }
+    .cover {
+      display: flex;
+      flex-direction: column;
+      color: white;
+      border: 0;
+      background:
+        radial-gradient(circle at 82% 32%, #ffffff12 0 1px, transparent 2px),
+        linear-gradient(148deg, #102b67 0%, #124a84 52%, #13774e 100%);
+    }
+    .cover::before, .cover::after {
+      position: absolute;
+      content: "";
+      border: 1.2mm solid #f5b82e80;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .cover::before { width: 145mm; height: 145mm; right: -95mm; top: 42mm; }
+    .cover::after { width: 100mm; height: 100mm; left: -75mm; bottom: -34mm; border-color: #b6f27d60; }
+    .brand { position: relative; z-index: 2; display: flex; align-items: center; gap: 4mm; }
+    .brand-logo {
+      width: 28mm;
+      height: 28mm;
+      flex: 0 0 28mm;
+      border: .8mm solid #f5c64c;
+      border-radius: 50%;
+      background: white;
+      object-fit: cover;
+    }
+    .brand-name { color: white; font-size: 30pt; font-weight: 800; letter-spacing: -.8px; }
+    .brand-x { color: #b6f27d; font-style: italic; }
+    .cover .eyebrow { margin-top: 17mm; color: #ffe28c; }
+    .cover h1 { max-width: 145mm; margin-bottom: 5mm; font-size: 42pt; }
+    .cover-intro { max-width: 150mm; color: #e4f0e9; font-size: 13pt; line-height: 1.5; }
+    .cover-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-top: auto; }
+    .cover-tile {
+      min-height: 35mm;
+      padding: 4mm;
+      border: .3mm solid #ffffff50;
+      border-radius: 3mm;
+      background: #ffffff12;
+    }
+    .cover-tile strong { display: block; margin-bottom: 2mm; color: white; font-size: 12pt; }
+    .cover-tile span { color: #d9efdf; font-size: 9pt; line-height: 1.4; }
+    .cover-note { position: relative; z-index: 2; margin-top: 7mm; color: #d9efdf; font-size: 9pt; }
+    .section-head { display: flex; align-items: flex-start; gap: 4mm; margin-bottom: 5mm; }
+    .section-num {
+      display: grid;
+      width: 12mm;
+      height: 12mm;
+      flex: 0 0 12mm;
+      place-items: center;
+      border-radius: 3mm;
+      background: var(--mint);
+      color: var(--deep-green);
+      font-size: 14pt;
+      font-weight: 800;
+    }
+    .section-head h2 { margin-bottom: 1.5mm; }
+    .section-head p { margin: 0; color: var(--muted); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5mm; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+    .card {
+      padding: 4mm;
+      border: .3mm solid var(--line);
+      border-radius: 3mm;
+      background: white;
+    }
+    .card p { margin: 0; color: var(--muted); font-size: 8.8pt; }
+    .card .tag { margin-bottom: 2mm; color: var(--deep-green); font-size: 7.5pt; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
+    .feature-list { margin: 0; padding: 0; list-style: none; }
+    .feature-list li {
+      position: relative;
+      margin: 0 0 2.8mm;
+      padding-left: 4mm;
+      color: var(--muted);
+      font-size: 9pt;
+      line-height: 1.4;
+    }
+    .feature-list li::before {
+      position: absolute;
+      top: 1.2mm;
+      left: 0;
+      width: 2mm;
+      height: 2mm;
+      border-radius: 50%;
+      background: var(--green);
+      content: "";
+    }
+    .feature-list strong, strong { color: var(--ink); }
+    .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2mm; margin: 4mm 0 5mm; }
+    .step {
+      position: relative;
+      min-height: 28mm;
+      padding: 3mm;
+      border-radius: 2.5mm;
+      background: var(--pale-blue);
+    }
+    .step b {
+      display: grid;
+      width: 7mm;
+      height: 7mm;
+      margin-bottom: 2mm;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--blue);
+      color: white;
+      font-size: 9pt;
+    }
+    .step span { color: var(--ink); font-size: 8pt; font-weight: 700; line-height: 1.35; }
+    .callout {
+      margin-top: 4mm;
+      padding: 3.5mm 4mm;
+      border-left: 1mm solid var(--gold);
+      border-radius: 0 2mm 2mm 0;
+      background: #fff7df;
+      color: #5f5130;
+      font-size: 8.8pt;
+      line-height: 1.45;
+    }
+    .green-callout {
+      margin-top: 4mm;
+      padding: 3.5mm 4mm;
+      border-left: 1mm solid var(--green);
+      border-radius: 0 2mm 2mm 0;
+      background: #eff8ec;
+      color: #31523a;
+      font-size: 8.8pt;
+      line-height: 1.45;
+    }
+    .doc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm; }
+    .doc {
+      display: flex;
+      gap: 3mm;
+      align-items: flex-start;
+      padding: 3mm;
+      border-radius: 2.5mm;
+      background: #f5f8f2;
+    }
+    .doc-mark {
+      display: grid;
+      width: 8mm;
+      height: 8mm;
+      flex: 0 0 8mm;
+      place-items: center;
+      border-radius: 2mm;
+      background: white;
+      color: var(--deep-green);
+      font-size: 8pt;
+      font-weight: 800;
+    }
+    .doc p { margin: 0; color: var(--muted); font-size: 8.2pt; }
+    .availability { width: 100%; border-collapse: collapse; margin-top: 3mm; }
+    .availability th, .availability td { padding: 2.5mm 2mm; border-bottom: .25mm solid var(--line); text-align: left; vertical-align: top; font-size: 8.2pt; line-height: 1.4; }
+    .availability th { color: var(--navy); font-size: 8pt; text-transform: uppercase; letter-spacing: .4px; }
+    .badge { display: inline-block; padding: 1mm 2mm; border-radius: 10mm; background: var(--mint); color: var(--deep-green); font-size: 7pt; font-weight: 800; white-space: nowrap; }
+    .badge.optional { background: #fff3d4; color: #725814; }
+    .badge.pilot { background: var(--pale-blue); color: #285482; }
+    .footer {
+      position: absolute;
+      right: 15mm;
+      bottom: 7mm;
+      left: 15mm;
+      display: flex;
+      justify-content: space-between;
+      color: #748478;
+      font-size: 7.5pt;
+      font-weight: 700;
+      letter-spacing: .4px;
+      text-transform: uppercase;
+    }
+    .cover .footer { color: #d4eadd; }
+    .panel-soft { background: linear-gradient(145deg, #fffdf7 0%, #f0f7ed 100%); }
+    .dark-card { padding: 4mm; border-radius: 3mm; background: var(--navy); color: white; }
+    .dark-card h3 { color: white; }
+    .dark-card p, .dark-card li { color: #deebf7; }
+    .dark-card .feature-list { margin-top: 2mm; }
+    @media print {
+      html, body { width: 210mm; margin: 0; background: white; }
+      main { padding: 0; }
+      .page { margin: 0; box-shadow: none; }
+    }
+    @media screen and (max-width: 760px) {
+      main { padding: 10px; overflow-x: auto; }
+      .page { margin-right: 0; margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="page cover" aria-label="PrinScaX product catalog cover">
+      <div class="brand">
+        <img class="brand-logo" src="Logo_V1.png" alt="PrinScaX logo">
+        <div class="brand-name">PrinSca<span class="brand-x">X</span></div>
+      </div>
+      <div class="eyebrow">Product catalog · Print. Scan. Share.</div>
+      <h1>One guided counter.<br><span>More ways to serve.</span></h1>
+      <p class="cover-intro">PrinScaX brings walk-up document printing, camera-based scanning, phone transfers and station operations into one Windows-based service workflow.</p>
+      <div class="cover-grid">
+        <div class="cover-tile"><strong>Print</strong><span>Receive files, review settings and route paid jobs to the station printer.</span></div>
+        <div class="cover-tile"><strong>Scan (Xerox)</strong><span>Capture common documents, review a composed PDF and choose print or phone delivery.</span></div>
+        <div class="cover-tile"><strong>Manage</strong><span>Configure prices and station options, with optional private central monitoring.</span></div>
+      </div>
+      <p class="cover-note">For print counters, schools, colleges, community service centres and other walk-up document services.</p>
+      <div class="footer"><span>PrinScaX Product Catalog</span><span>Station pilot edition</span></div>
+    </section>
+
+    <section class="page" aria-label="Print workflow">
+      <div class="section-head">
+        <div class="section-num">01</div>
+        <div><div class="eyebrow">Customer print service</div><h2>From file to finished job.</h2><p>A guided workflow keeps document intake, print choices, price review and station printing together.</p></div>
+      </div>
+      <div class="steps" aria-label="Print workflow steps">
+        <div class="step"><b>1</b><span>Choose Print and enter a contact number.</span></div>
+        <div class="step"><b>2</b><span>Connect to the configured Wi-Fi and scan the job QR.</span></div>
+        <div class="step"><b>3</b><span>Upload files from the phone browser or station.</span></div>
+        <div class="step"><b>4</b><span>Review file settings, preview and calculated price.</span></div>
+        <div class="step"><b>5</b><span>Complete an enabled payment option and send to printer.</span></div>
+      </div>
+      <div class="grid-2">
+        <article class="card">
+          <div class="tag">Flexible intake</div><h3>Choose how documents arrive</h3>
+          <ul class="feature-list">
+            <li><strong>Phone browser upload:</strong> job-specific QR opens the existing upload page on the customer's phone.</li>
+            <li><strong>Station browser:</strong> attendant can select or drag files directly into the job.</li>
+            <li><strong>USB drive:</strong> optional local intake scans removable media with Windows Defender before files are listed; selected files are copied into station session storage.</li>
+            <li><strong>Add more files:</strong> reopen the active phone upload link; new files join the same job.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <div class="tag">Supported print workflow</div><h3>Set up each file</h3>
+          <ul class="feature-list">
+            <li>PDF, Word DOC/DOCX, JPG/JPEG and PNG print workflows.</li>
+            <li>Black &amp; white or color; A4 portrait or landscape; page range and copies.</li>
+            <li>One-sided or automatic duplex when a compatible printer is configured.</li>
+            <li>Live preview, per-file settings, and a shortcut to apply one file's settings to the rest.</li>
+            <li>Image crop and contrast adjustment for uploaded JPG/PNG files at the station.</li>
+          </ul>
+        </article>
+      </div>
+      <div class="grid-2" style="margin-top:3.5mm">
+        <article class="card">
+          <div class="tag">Configurable pricing</div><h3>Rates are managed at the station</h3>
+          <p>Manager-gated pricing covers black-and-white, color, duplex discount and scan rates. The server calculates the amount from verified page counts and locks the chosen settings for payment.</p>
+        </article>
+        <article class="card">
+          <div class="tag">Payment choices</div><h3>Use the options configured for your site</h3>
+          <p>Razorpay UPI payment is verified server-side for the captured exact amount. Cash is optional and requires attendant confirmation. Student wallet payment is a separate optional central integration.</p>
+        </article>
+      </div>
+      <div class="callout"><strong>Phone upload note:</strong> PrinScaX uses the phone's browser file picker. A WhatsApp attachment must first be saved to the phone; a website cannot browse WhatsApp's private files or receive a direct app share in this local browser flow.</div>
+      <div class="footer"><span>PrinScaX · Print workflow</span><span>02</span></div>
+    </section>
+
+    <section class="page panel-soft" aria-label="Scan and phone delivery">
+      <div class="section-head">
+        <div class="section-num">02</div>
+        <div><div class="eyebrow">Scan (Xerox) service</div><h2>Capture, review, then choose.</h2><p>Use a station-connected camera to create a print-ready PDF, with a review step before it enters the job.</p></div>
+      </div>
+      <div class="doc-grid">
+        <div class="doc"><div class="doc-mark">ID</div><p><strong>ID and business cards</strong><br>Aadhaar, PAN, Voter ID, driving licence and other cards; front/back layout.</p></div>
+        <div class="doc"><div class="doc-mark">A4</div><p><strong>Large Aadhaar / ration card</strong><br>Two-sided capture composed side by side on A4.</p></div>
+        <div class="doc"><div class="doc-mark">1S</div><p><strong>A4 one-sided document</strong><br>Single-sheet capture with calibrated page margins.</p></div>
+        <div class="doc"><div class="doc-mark">2S</div><p><strong>A4 two-sided / marksheet</strong><br>Front and back become separate PDF pages.</p></div>
+        <div class="doc"><div class="doc-mark">RC</div><p><strong>Ration card</strong><br>Both sides composed one above the other.</p></div>
+        <div class="doc"><div class="doc-mark">PDF</div><p><strong>Review before use</strong><br>Approve the composed PDF or rescan the document.</p></div>
+      </div>
+      <div class="grid-2" style="margin-top:4mm">
+        <article class="card">
+          <div class="tag">Local capture tools</div><h3>Keep document preparation at the station</h3>
+          <ul class="feature-list">
+            <li>Automatic document-area detection with a manual crop editor when automatic detection is uncertain.</li>
+            <li>Move or resize the freeform crop; preserve the original capture resolution for cropping.</li>
+            <li>Adjust local contrast; A4 scans also reduce some gray-paper shadows.</li>
+            <li>Preview the crop and final PDF before approving; processing happens in the browser, not an external AI service.</li>
+            <li>Optional camera/scanner lighting relay can be switched on during Scan when configured.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <div class="tag">Two clear destinations</div><h3>Print here or send to phone</h3>
+          <ul class="feature-list">
+            <li><strong>Continue to print:</strong> approved scans enter the regular print-options and payment workflow.</li>
+            <li><strong>Send scanned documents to phone:</strong> payment is required before a separate expiring QR is prepared.</li>
+            <li>Each phone/browser sees a consent prompt before PDF names or downloads are revealed.</li>
+            <li>Transfer link expires within 15 minutes (or sooner if the job session expires); downloads are per PDF.</li>
+          </ul>
+        </article>
+      </div>
+      <div class="green-callout"><strong>Equipment:</strong> Scanning requires a supported station camera and browser camera permission. The camera, its driver and lighting determine capture quality; software cannot restore detail that was not captured.</div>
+      <div class="footer"><span>PrinScaX · Scan and phone delivery</span><span>03</span></div>
+    </section>
+
+    <section class="page" aria-label="Station operations and safeguards">
+      <div class="section-head">
+        <div class="section-num">03</div>
+        <div><div class="eyebrow">Station operations</div><h2>Tools for the service counter.</h2><p>Configure a station locally and keep customers moving through a clear, attendant-supported flow.</p></div>
+      </div>
+      <div class="grid-2">
+        <article class="card">
+          <div class="tag">Customer experience</div><h3>Guided and multilingual</h3>
+          <ul class="feature-list">
+            <li>Separate Print and Scan (Xerox) service entry points.</li>
+            <li>English and Tamil labels and optional read-aloud step guidance.</li>
+            <li>Spoken guidance can be enabled or disabled by an administrator; microphone voice commands are not part of this experience.</li>
+            <li>Idle screensaver and display wake-lock support for a counter kiosk.</li>
+            <li>Mobile number and visit timestamp can be recorded for station customer logs.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <div class="tag">Admin controls</div><h3>Manage a station's daily settings</h3>
+          <ul class="feature-list">
+            <li>Set print and scan pricing behind the manager PIN.</li>
+            <li>Configure the guest Wi-Fi details used to create the customer connection QR.</li>
+            <li>Enroll the attendant authenticator for cash confirmation and protected admin actions.</li>
+            <li>Review customer visit records and voice settings.</li>
+            <li>Print a test page; view printer readiness and queue signals where the Windows driver provides them.</li>
+          </ul>
+        </article>
+      </div>
+      <div class="grid-2" style="margin-top:3.5mm">
+        <article class="card">
+          <div class="tag">Local files and retention</div><h3>Job-scoped station storage</h3>
+          <p>Customer files are kept in the station's local session storage, removed after successful printing or session expiry, and are not sent to OneDrive as part of the print job. Visit logs can be stored locally or optionally synced through a OneDrive desktop folder.</p>
+        </article>
+        <article class="card">
+          <div class="tag">Printer workflow</div><h3>Windows-based printing</h3>
+          <p>Jobs are submitted from the station PC to its configured Windows printer. Queue status is an operational signal only: it cannot confirm that paper physically emerged or identify every jam or output problem.</p>
+        </article>
+      </div>
+      <div class="callout"><strong>Pilot deployment:</strong> Use a private, controlled Wi-Fi network. The local station service is not designed for public internet exposure. Uploaded files are not malware-scanned in the phone-browser flow; USB intake has a separate Windows Defender check. Apply your organization's access, retention and security policies.</div>
+      <div class="footer"><span>PrinScaX · Station operations</span><span>04</span></div>
+    </section>
+
+    <section class="page panel-soft" aria-label="Central station management">
+      <div class="section-head">
+        <div class="section-num">04</div>
+        <div><div class="eyebrow">Optional multi-station management</div><h2>See station health centrally.</h2><p>Connect approved PrinScaX substations through a private Tailscale network to monitor operations and manage signed releases.</p></div>
+      </div>
+      <div class="grid-2">
+        <article class="card">
+          <div class="tag">Central dashboard</div><h3>Know which stations need attention</h3>
+          <ul class="feature-list">
+            <li>Enroll stations with unique IDs and one-time station tokens.</li>
+            <li>See online, idle, busy or offline status and the latest check-in.</li>
+            <li>Review app/OS version, uptime, memory, printer availability, queue and driver-reported errors.</li>
+            <li>Track station-reported PrinScaX sheet-use estimates against operator-entered stock.</li>
+            <li>Review a privacy-safe operational event log.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <div class="tag">Controlled operations</div><h3>Updates require explicit approval</h3>
+          <ul class="feature-list">
+            <li>Request allowlisted station restarts; they are deferred until the station is idle and the printer queue is known empty.</li>
+            <li>Upload a release, stage it at a selected station, then approve installation as a separate action.</li>
+            <li>Station validates the signed release before installing and preserves its private settings and local data.</li>
+            <li>Customer files, scans, phone records and payment data are not sent to Central.</li>
+            <li>Remote printing and remote shell commands are not provided.</li>
+          </ul>
+        </article>
+      </div>
+      <div class="steps" aria-label="Central station update workflow">
+        <div class="step"><b>1</b><span>Enroll each station privately.</span></div>
+        <div class="step"><b>2</b><span>Connect through the same authorized tailnet.</span></div>
+        <div class="step"><b>3</b><span>Review health and operational status.</span></div>
+        <div class="step"><b>4</b><span>Stage a signed release.</span></div>
+        <div class="step"><b>5</b><span>Approve install station by station.</span></div>
+      </div>
+      <div class="green-callout"><strong>Requires setup:</strong> Central management is a separate service. It needs an operator-managed Tailscale tailnet with HTTPS enabled, a central host, unique enrollment credentials and station-side configuration. It is not enabled just by installing the front-desk application.</div>
+      <div class="footer"><span>PrinScaX · Central management</span><span>05</span></div>
+    </section>
+
+    <section class="page" aria-label="Student wallet and feature availability">
+      <div class="section-head">
+        <div class="section-num">05</div>
+        <div><div class="eyebrow">Optional student wallet</div><h2>A separate, centrally verified payment service.</h2><p>For deployments that choose to enable student accounts and wallet payments, PrinScaX includes a central ledger, operator roster tools and a native student app workflow.</p></div>
+      </div>
+      <div class="grid-2">
+        <article class="card">
+          <div class="tag">Student experience</div><h3>Account, balance and activity</h3>
+          <ul class="feature-list">
+            <li>Verify a student against institution, department and Student ID roster records.</li>
+            <li>Create an account password and six-digit print PIN; sign in using Student ID and password.</li>
+            <li>View wallet balance, wallet ID and recent activity in the student app.</li>
+            <li>Top up through Razorpay when enabled; the central service verifies the payment before crediting.</li>
+            <li>Use wallet funds for PrinScaX print jobs only; no transfers or cash withdrawals.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <div class="tag">Institution and station tools</div><h3>Administer the roster and verified debits</h3>
+          <ul class="feature-list">
+            <li>Import student roster data and manage record status from the central operator dashboard.</li>
+            <li>Station sends a server-calculated print amount to the central ledger for PIN/balance validation.</li>
+            <li>Central service records debits idempotently and can reconcile eligible print outcomes.</li>
+            <li>Encrypted wallet database backup and restore utility is available for operator-managed recovery.</li>
+          </ul>
+        </article>
+      </div>
+      <div class="eyebrow" style="margin-top:6mm">Availability at a glance</div>
+      <table class="availability">
+        <thead><tr><th>Capability</th><th>Status</th><th>What it depends on</th></tr></thead>
+        <tbody>
+          <tr><td>Local Print and Scan workflows</td><td><span class="badge">Station feature</span></td><td>Windows station, configured printer; camera for Scan.</td></tr>
+          <tr><td>UPI print payment</td><td><span class="badge optional">Merchant setup</span></td><td>Razorpay account, live keys and UPI QR API activation.</td></tr>
+          <tr><td>Cash at counter</td><td><span class="badge optional">Optional</span></td><td>Explicit station enablement and enrolled attendant authenticator.</td></tr>
+          <tr><td>Central station monitoring</td><td><span class="badge optional">Optional</span></td><td>Central host, Tailscale HTTPS and per-station enrollment.</td></tr>
+          <tr><td>Student wallet</td><td><span class="badge pilot">Pilot module</span></td><td>HTTPS central deployment, roster, station tokens, provider credentials and a built/tested native app.</td></tr>
+          <tr><td>OneDrive visit-log sync / scan lighting</td><td><span class="badge optional">Optional</span></td><td>Desktop OneDrive sync folder / compatible relay and control script.</td></tr>
+        </tbody>
+      </table>
+      <div class="callout"><strong>Important:</strong> Wallet registration, top-ups and live funding are disabled by default and require secure operator configuration and testing. UPI and cash are not automatically active at every station. Payment is considered complete only after the configured server-side verification or attendant confirmation appropriate to that method.</div>
+      <div class="footer"><span>PrinScaX · Optional services and availability</span><span>06</span></div>
+    </section>
+
+    <section class="page panel-soft" aria-label="Deployment overview and product boundaries">
+      <div class="section-head">
+        <div class="section-num">06</div>
+        <div><div class="eyebrow">Deployment overview</div><h2>Designed for a connected counter.</h2><p>Start with one station and its printer; add private phone access or central services when the site is ready.</p></div>
+      </div>
+      <div class="grid-2">
+        <article class="card">
+          <div class="tag">Station essentials</div><h3>Core equipment</h3>
+          <ul class="feature-list">
+            <li>Windows 10/11 PC with current Node.js runtime and PrinScaX station service.</li>
+            <li>Installed Windows printer and driver; SumatraPDF for PDF/image printing.</li>
+            <li>Microsoft Word only when printing DOC/DOCX files.</li>
+            <li>Supported modern browser; camera and permission for Scan.</li>
+            <li>Private Wi-Fi that allows customer phones to reach the station on its local service port.</li>
+          </ul>
+        </article>
+        <article class="dark-card">
+          <div class="tag" style="color:#b6f27d">Choose what to activate</div><h3>Optional integrations</h3>
+          <ul class="feature-list">
+            <li>Razorpay merchant payment verification for UPI.</li>
+            <li>Attendant-confirmed cash with a TOTP authenticator.</li>
+            <li>Tailscale-based Central Station monitoring and signed updates.</li>
+            <li>Student wallet and roster management service.</li>
+            <li>OneDrive-synced customer visit logs and scan-light relay.</li>
+          </ul>
+        </article>
+      </div>
+      <div class="eyebrow" style="margin-top:7mm">Clear product boundaries</div>
+      <div class="grid-2">
+        <article class="card">
+          <h3>Customer files stay job-scoped</h3>
+          <p>Default intake limits are 25 MB per file, 10 files per session and a 45-minute session lifetime. Expired data is removed during subsequent intake cleanup. Printing and phone-transfer files are not uploaded to Central Station.</p>
+        </article>
+        <article class="card">
+          <h3>Not a public cloud print service</h3>
+          <p>PrinScaX is configured as a local station pilot. Public exposure, malware scanning for phone uploads, institutional retention policy and production hardening require separate deployment work.</p>
+        </article>
+        <article class="card">
+          <h3>Payments are not inferred</h3>
+          <p>A QR scan, customer screen or client-side status is not proof of payment. UPI requires server verification; cash requires an attendant to confirm receipt; wallet debits require the central service.</p>
+        </article>
+        <article class="card">
+          <h3>Central management is intentionally limited</h3>
+          <p>The central dashboard monitors authorized stations and manages approved signed updates. It does not expose customer documents, remotely print jobs, or provide a shell into station PCs.</p>
+        </article>
+      </div>
+      <div class="green-callout"><strong>Next step:</strong> Configure one station, verify its printer and private Wi-Fi, then enable only the payment, wallet and central-management integrations approved for your organization.</div>
+      <div class="footer"><span>PrinScaX · Product catalog</span><span>07</span></div>
+    </section>
+  </main>
+</body>
+</html>

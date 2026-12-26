@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="PrinScaX brings guided printing, camera scanning and document sharing to one service counter.">
+  <title>PrinScaX | Print. Scan. Share.</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --navy: #102b67;
+      --blue: #1d58a8;
+      --green: #2eaa42;
+      --deep-green: #176d47;
+      --gold: #f5b82e;
+      --ink: #1b2b45;
+      --muted: #596b7d;
+      --paper: #fffdf7;
+      --mint: #eaf6e9;
+      --line: #dce6de;
+    }
+    * { box-sizing: border-box; }
+    @page { size: A4 landscape; margin: 0; }
+    html { background: #e8eee8; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #e8eee8;
+      font-family: Arial, Helvetica, sans-serif;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    main { padding: 14px 0; }
+    .sheet {
+      width: 297mm;
+      height: 210mm;
+      margin: 0 auto 16px;
+      display: grid;
+      grid-template-columns: 97mm 100mm 100mm;
+      overflow: hidden;
+      background: var(--paper);
+      box-shadow: 0 10px 38px #102b6725;
+      page-break-after: always;
+      break-after: page;
+    }
+    .sheet.inside { grid-template-columns: 100mm 100mm 97mm; }
+    .sheet:last-child { page-break-after: auto; break-after: auto; }
+    .panel {
+      position: relative;
+      min-width: 0;
+      height: 210mm;
+      overflow: hidden;
+      padding: 10mm 8mm 12mm;
+      border-right: .25mm dashed #cbd9ce;
+    }
+    .panel:last-child { border-right: 0; }
+    .panel h1, .panel h2, .panel h3, .panel p { position: relative; z-index: 1; }
+    .eyebrow {
+      margin: 0 0 3mm;
+      color: var(--deep-green);
+      font-size: 8.5pt;
+      line-height: 1.2;
+      font-weight: 800;
+      letter-spacing: 1.1px;
+      text-transform: uppercase;
+    }
+    h1 { margin: 0; color: white; font-size: 32pt; line-height: 1.02; letter-spacing: -1.2px; }
+    h1 span { color: #b6f27d; }
+    h2 { margin: 0 0 4mm; color: var(--navy); font-size: 23pt; line-height: 1.08; letter-spacing: -.55px; }
+    h3 { margin: 0 0 1.2mm; color: var(--navy); font-size: 11pt; line-height: 1.2; }
+    p { margin: 0 0 3mm; font-size: 9.4pt; line-height: 1.42; }
+    .lead { color: var(--muted); font-size: 10.2pt; line-height: 1.43; }
+    .small { color: var(--muted); font-size: 8.5pt; line-height: 1.42; }
+    .cover {
+      display: flex;
+      flex-direction: column;
+      padding: 9mm 8mm 10mm;
+      color: white;
+      border: 0;
+      background:
+        radial-gradient(ellipse at 86% 16%, #ffffff20 0 1px, transparent 2px),
+        linear-gradient(148deg, #102b67 0%, #124a84 52%, #13774e 100%);
+    }
+    .cover::before, .cover::after {
+      position: absolute;
+      content: "";
+      border: 1.2mm solid #f5b82e80;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .cover::before { width: 126mm; height: 126mm; right: -85mm; top: 19mm; }
+    .cover::after { width: 88mm; height: 88mm; left: -68mm; bottom: -31mm; border-color: #b6f27d60; }
+    .brand {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 3mm;
+    }
+    .brand-logo {
+      width: 25mm;
+      height: 25mm;
+      flex: 0 0 25mm;
+      border: .8mm solid #f5c64c;
+      border-radius: 50%;
+      background: white;
+      object-fit: cover;
+    }
+    .brand-name { color: white; font-size: 29pt; font-weight: 800; letter-spacing: -.8px; text-shadow: 0 2px 8px #061c3f80; }
+    .brand-x { color: #b6f27d; font-style: italic; }
+    .cover .eyebrow { margin-top: 6mm; color: #ffe28c; }
+    .cover h1 { margin-bottom: 3mm; }
+    .cover-intro { max-width: 75mm; color: #e4f0e9; font-size: 10pt; line-height: 1.4; }
+    .hero-art {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 60mm;
+      margin: 0 0 2mm;
+      overflow: visible;
+    }
+    .cover-chips { position: relative; z-index: 2; display: flex; gap: 2mm; margin-top: auto; }
+    .cover-chip {
+      padding: 2mm 3mm;
+      border: .3mm solid #ffffff50;
+      border-radius: 20mm;
+      background: #ffffff16;
+      color: white;
+      font-size: 8.5pt;
+      font-weight: 700;
+    }
+    .cover-chip:first-child { border-color: var(--gold); background: var(--gold); color: var(--navy); }
+    .cover-foot { position: relative; z-index: 2; margin-top: 3mm; color: #d9efdf; font-size: 8.5pt; line-height: 1.4; }
+    .back-panel { background: linear-gradient(158deg, #fbfff8 0%, #e8f5e9 100%); }
+    .flap-panel { background: linear-gradient(160deg, #fffdf6 0%, #f5f8ee 100%); }
+    .quick-feature {
+      margin: 0 0 3mm;
+      padding: 2.8mm 3mm;
+      border-left: 1mm solid var(--green);
+      border-radius: 0 2mm 2mm 0;
+      background: #fff;
+    }
+    .quick-feature h3 { margin-bottom: 1mm; }
+    .quick-feature p { margin: 0; color: var(--muted); font-size: 9pt; }
+    .contact-title { margin: 5mm 0 2mm; color: var(--navy); font-size: 10pt; font-weight: 800; }
+    .contact-line {
+      display: flex;
+      align-items: end;
+      min-height: 7mm;
+      padding-bottom: 1.2mm;
+      border-bottom: .25mm solid #b9cbbd;
+      color: #65796b;
+      font-size: 9pt;
+    }
+    .footer {
+      position: absolute;
+      right: 8mm;
+      bottom: 5mm;
+      left: 8mm;
+      color: #728478;
+      font-size: 8pt;
+      font-weight: 700;
+      letter-spacing: .55px;
+      text-transform: uppercase;
+    }
+    .cover .footer { color: #d4eadd; }
+    .feature-head {
+      display: flex;
+      align-items: center;
+      gap: 3mm;
+      margin: 0 0 3.5mm;
+    }
+    .icon-box {
+      display: grid;
+      width: 12mm;
+      height: 12mm;
+      flex: 0 0 12mm;
+      place-items: center;
+      border-radius: 3mm;
+      background: var(--mint);
+      color: var(--deep-green);
+    }
+    .icon-box svg { width: 7mm; height: 7mm; }
+    .feature-list { margin: 0; padding: 0; list-style: none; }
+    .feature-list li {
+      position: relative;
+      margin: 0 0 3.5mm;
+      padding-left: 4mm;
+      color: var(--muted);
+      font-size: 9.2pt;
+      line-height: 1.4;
+    }
+    .feature-list li::before {
+      position: absolute;
+      top: 1.1mm;
+      left: 0;
+      width: 2mm;
+      height: 2mm;
+      border-radius: 50%;
+      background: var(--green);
+      content: "";
+    }
+    .feature-list strong { color: var(--ink); }
+    .callout {
+      margin-top: 4mm;
+      padding: 3mm;
+      border-left: 1mm solid var(--gold);
+      border-radius: 0 2mm 2mm 0;
+      background: #fff7df;
+      color: #5f5130;
+      font-size: 8.8pt;
+      line-height: 1.42;
+    }
+    .scan-art {
+      display: block;
+      width: 100%;
+      height: 39mm;
+      margin: 0 0 4mm;
+      border-radius: 3mm;
+      background: linear-gradient(135deg, #eaf6e9, #f8f6e8);
+    }
+    .demo-note {
+      margin-top: 3mm;
+      padding: 2.5mm 3mm;
+      border-radius: 2mm;
+      background: #fff4d8;
+      color: #69501b;
+      font-size: 8.3pt;
+      line-height: 1.4;
+    }
+    .demo-note strong { color: #594211; }
+    .back-mark { margin-top: 4mm; color: #596b7d; font-size: 8.2pt; line-height: 1.4; }
+    @media print {
+      html, body { width: 297mm; margin: 0; background: white; }
+      main { padding: 0; }
+      .sheet { margin: 0; box-shadow: none; }
+    }
+    @media screen and (max-width: 900px) {
+      main { padding: 10px; overflow-x: auto; }
+      .sheet { margin-right: 0; margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="sheet outside" aria-label="Outside panels of the PrinScaX tri-fold brochure">
+      <article class="panel back-panel">
+        <div class="eyebrow">A station that works your way</div>
+        <h2>Made for<br>your counter.</h2>
+        <p class="lead">Useful tools for walk-in print and scan services, all from one Windows station.</p>
+        <div class="quick-feature">
+          <h3>Set your prices</h3>
+          <p>Manage print, colour, two-sided and scan rates.</p>
+        </div>
+        <div class="quick-feature">
+          <h3>Welcome every customer</h3>
+          <p>Record a mobile number and visit time; customer records are kept for 90 days.</p>
+        </div>
+        <div class="quick-feature">
+          <h3>Stay ready</h3>
+          <p>Use station settings, customer records and a one-page printer test.</p>
+        </div>
+        <div class="quick-feature">
+          <h3>Manage connected stations</h3>
+          <p>Optional Central dashboard for station status and signed updates.</p>
+        </div>
+        <p class="contact-title">Let’s make your counter simpler</p>
+        <div class="contact-line"><strong>Call / WhatsApp: 8122117905</strong></div>
+        <div class="contact-line"><strong>Email: csckeshar@gmail.com</strong></div>
+        <div class="footer">PrinScaX &nbsp; • &nbsp; Built for everyday service</div>
+      </article>
+
+      <article class="panel flap-panel">
+        <div class="eyebrow">01 &nbsp; / &nbsp; Customer file intake</div>
+        <h2>Files in.<br>Ready to go.</h2>
+        <p class="lead">Give customers more than one easy way to send documents.</p>
+        <div class="quick-feature">
+          <h3>Phone QR upload</h3>
+          <p>Join shop Wi-Fi and send files with a job-specific QR.</p>
+        </div>
+        <div class="quick-feature">
+          <h3>USB drive</h3>
+          <p>Scan the drive with Windows Defender, then choose files to copy.</p>
+        </div>
+        <div class="quick-feature">
+          <h3>At the station</h3>
+          <p>Browse, drag or drop files from the Windows PC.</p>
+        </div>
+        <div class="quick-feature">
+          <h3>WhatsApp intake</h3>
+          <p>Optional Cloud API and verified webhook; needs Meta setup.</p>
+        </div>
+        <p class="small" style="margin-top:3mm"><strong>File types:</strong> PDF, Word and images; USB also lists selected spreadsheet files. Up to 10 files per session, 25 MB each.</p>
+        <p class="small">Phone QR works on Wi-Fi that can reach the station. Files are held in a time-limited local session.</p>
+        <div class="footer">Simple choices for every customer</div>
+      </article>
+
+      <article class="panel cover">
+        <div class="brand">
+          <img class="brand-logo" src="Logo_V1.png" alt="Keshar PrinScaX logo">
+          <div class="brand-name">PrinSca<span class="brand-x">X</span></div>
+        </div>
+        <div class="eyebrow">Your document service station</div>
+        <h1>Print. Scan.<br><span>Share.</span></h1>
+        <p class="cover-intro">Everyday document jobs, made simple for customers and service counters.</p>
+        <svg class="hero-art" viewBox="0 0 420 250" role="img" aria-label="Illustration of a phone and PC preparing a document for a printer">
+          <defs>
+            <linearGradient id="printer" x1="0" x2="1" y1="0" y2="1">
+              <stop offset="0" stop-color="#f8fff8"/>
+              <stop offset="1" stop-color="#c8e8d0"/>
+            </linearGradient>
+            <linearGradient id="paper" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stop-color="#fff"/>
+              <stop offset="1" stop-color="#eaf3eb"/>
+            </linearGradient>
+          </defs>
+          <ellipse cx="227" cy="219" rx="178" ry="17" fill="#061c3f" opacity=".3"/>
+          <path d="M130 105 C138 97 143 93 151 91M223 92 C239 87 249 88 264 96" fill="none" stroke="#b6f27d" stroke-width="4" stroke-linecap="round" stroke-dasharray="4 9"/>
+          <rect x="38" y="24" width="87" height="172" rx="15" fill="#081d43" stroke="#b6f27d" stroke-width="3"/>
+          <rect x="45" y="39" width="73" height="139" rx="8" fill="#f7fcf6"/>
+          <rect x="68" y="30" width="28" height="3" rx="2" fill="#9eb2c7"/>
+          <rect x="55" y="54" width="52" height="8" rx="4" fill="#e1f1e4"/>
+          <rect x="55" y="71" width="45" height="5" rx="2.5" fill="#9fbdab"/>
+          <rect x="55" y="82" width="51" height="5" rx="2.5" fill="#9fbdab"/>
+          <rect x="55" y="93" width="34" height="5" rx="2.5" fill="#9fbdab"/>
+          <rect x="55" y="111" width="52" height="30" rx="5" fill="#e8f7e8"/>
+          <path d="M65 131l9-10 8 7 8-11 10 14" fill="none" stroke="#36a854" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="55" y="151" width="52" height="15" rx="7" fill="#31aa49"/>
+          <rect x="151" y="52" width="72" height="55" rx="6" fill="#f7fcf6" stroke="#b6f27d" stroke-width="3"/>
+          <rect x="157" y="58" width="60" height="43" rx="3" fill="#dff2e3"/>
+          <rect x="164" y="66" width="17" height="23" rx="2" fill="#fff" stroke="#b8d5c0"/>
+          <path d="M168 72h9M168 77h9M168 82h6M187 70h23M187 77h19M187 84h22M164 95h42" stroke="#7ea58b" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M187 107v10M174 119h27" stroke="#d9e8dd" stroke-width="5" stroke-linecap="round"/>
+          <rect x="225" y="120" width="27" height="55" rx="4" fill="#e1eee4" stroke="#b6f27d" stroke-width="2"/>
+          <rect x="231" y="128" width="15" height="25" rx="2" fill="#c7ddce"/>
+          <circle cx="239" cy="162" r="3" fill="#2eaa42"/>
+          <rect x="264" y="73" width="137" height="90" rx="16" fill="url(#printer)" stroke="#d7f0dc" stroke-width="3"/>
+          <path d="M284 91h95a10 10 0 0 1 10 10v12h-20v-9h-75v9h-20v-12a10 10 0 0 1 10-10z" fill="#12558a"/>
+          <circle cx="375" cy="101" r="3" fill="#b6f27d"/>
+          <rect x="291" y="39" width="85" height="86" rx="5" fill="url(#paper)" stroke="#b8d5c0" stroke-width="2"/>
+          <path d="M306 60h54M306 71h47M306 82h54M306 93h37" stroke="#86a996" stroke-width="4" stroke-linecap="round"/>
+          <rect x="283" y="122" width="100" height="51" rx="8" fill="#f5fff5" stroke="#afd0b8" stroke-width="2"/>
+          <path d="M301 139h63M301 150h53" stroke="#b4cbb9" stroke-width="4" stroke-linecap="round"/>
+          <rect x="283" y="171" width="101" height="8" rx="4" fill="#f5b82e"/>
+          <circle cx="347" cy="127" r="4" fill="#2eaa42"/>
+        </svg>
+        <div class="cover-chips"><span class="cover-chip">PRINT</span><span class="cover-chip">SCAN</span><span class="cover-chip">SHARE</span></div>
+        <p class="cover-foot">From phone to print station.<br>From paper to a ready-to-share PDF.</p>
+      </article>
+    </section>
+
+    <section class="sheet inside" aria-label="Inside panels of the PrinScaX tri-fold brochure">
+      <article class="panel">
+        <div class="eyebrow">02 &nbsp; / &nbsp; Print controls</div>
+        <div class="feature-head">
+          <span class="icon-box" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+              <path d="M6 14h12v7H6zM18 12h.01"/>
+            </svg>
+          </span>
+          <h2>Print, your<br>way.</h2>
+        </div>
+        <p class="lead">Prepare each job with clear settings and a live A4 preview.</p>
+        <ul class="feature-list">
+          <li><strong>Many files</strong> — PDF, Word and images; review each received file.</li>
+          <li><strong>Your settings</strong> — colour, orientation, copies and page range per file; optional duplex.</li>
+          <li><strong>Fine-tune images</strong> — crop and adjust JPG/PNG contrast before printing.</li>
+          <li><strong>Preview and price</strong> — check A4 layout and the calculated job total.</li>
+        </ul>
+        <div class="callout"><strong>Payment demo:</strong> UPI checks need merchant setup; optional cash is attendant-confirmed. A QR scan alone is not proof of payment.</div>
+        <p class="small" style="margin-top:3mm">Duplex depends on printer support. Printer actions are pilot demos; a job sent to Windows is not proof of a printed page.</p>
+        <div class="footer">Set up for your printer and counter</div>
+      </article>
+
+      <article class="panel">
+        <div class="eyebrow">03 &nbsp; / &nbsp; Camera scan</div>
+        <h2>Clear scans.<br>Ready-to-use PDFs.</h2>
+        <p class="lead">Turn paper into a polished PDF with a connected camera.</p>
+        <svg class="scan-art" viewBox="0 0 360 150" role="img" aria-label="A scanned document being framed and converted to a PDF">
+          <rect x="16" y="15" width="328" height="120" rx="15" fill="#f9fff7"/>
+          <path d="M50 46V34h20M310 46V34h-20M50 104v12h20M310 104v12h-20" fill="none" stroke="#31a94a" stroke-width="5" stroke-linecap="round"/>
+          <rect x="111" y="25" width="82" height="103" rx="5" fill="#fff" stroke="#bdd5c0" stroke-width="2"/>
+          <path d="M126 45h51M126 57h51M126 69h41M126 89h51M126 101h42" stroke="#9bb6a2" stroke-width="4" stroke-linecap="round"/>
+          <path d="M209 76h35" stroke="#f0b52c" stroke-width="4" stroke-linecap="round"/>
+          <path d="M236 67l10 9-10 9" fill="none" stroke="#f0b52c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="258" y="45" width="59" height="62" rx="8" fill="#123d78"/>
+          <path d="M276 63h23M276 73h23M276 83h15" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+          <rect x="271" y="90" width="33" height="12" rx="6" fill="#36b24c"/>
+          <text x="287.5" y="98.7" fill="#fff" font-family="Arial, sans-serif" font-size="8" font-weight="700" text-anchor="middle">PDF</text>
+        </svg>
+        <ul class="feature-list">
+          <li><strong>Find the page</strong> — automatic edge detection plus manual crop and resize.</li>
+          <li><strong>Improve the image</strong> — local contrast, sharpness and paper-shadow controls.</li>
+          <li><strong>Choose a layout</strong> — A4 and marksheets, Aadhaar/PAN/Voter ID/licence, and ration cards.</li>
+          <li><strong>Keep control</strong> — preview, approve, or rescan before continuing.</li>
+        </ul>
+        <div class="callout"><strong>Processed on the station.</strong> Captured images are not sent to an external AI service.</div>
+        <p class="small" style="margin-top:3mm">Optional: switch connected scan-bed lighting during capture.</p>
+        <p class="small" style="margin-top:3mm">Camera permission required. Even light and a steady page give the clearest results.</p>
+        <div class="footer">Capture &nbsp; / &nbsp; Refine &nbsp; / &nbsp; Preview</div>
+      </article>
+
+      <article class="panel">
+        <div class="eyebrow">04 &nbsp; / &nbsp; Share and guidance</div>
+        <h2>More than<br>print and scan.</h2>
+        <p class="lead">Helpful tools for customers, operators and busy stations.</p>
+        <div class="quick-feature">
+          <h3>Scan to phone</h3>
+          <p>Customer approves first, then downloads PDFs one at a time from a private, time-limited link.</p>
+        </div>
+        <div class="quick-feature">
+          <h3>English + Tamil voice</h3>
+          <p>Optional spoken guidance for the customer journey.</p>
+        </div>
+        <div class="quick-feature">
+          <h3>Five-minute screensaver</h3>
+          <p>Branded display returns to the current station workflow when woken.</p>
+        </div>
+        <div class="quick-feature">
+          <h3>Operator controls</h3>
+          <p>Local Wi-Fi QR, prices, customer list and optional authenticator-protected cash confirmation.</p>
+        </div>
+        <ul class="feature-list">
+          <li><strong>Optional OneDrive logs</strong> — keep station visit records in a configured synced folder.</li>
+          <li><strong>Optional Central Station</strong> — private station status, printer telemetry and signed updates.</li>
+        </ul>
+        <div class="demo-note"><strong>Pilot demos:</strong> UPI checks and printer actions need secure station integrations. Payment is not proved by scanning a QR; a printer handoff does not guarantee paper output.</div>
+        <p class="back-mark">Optional integrations require operator setup. Availability depends on station settings, equipment and network.</p>
+        <div class="footer">PrinScaX &nbsp; • &nbsp; Print. Scan. Share.</div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

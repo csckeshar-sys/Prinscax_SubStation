@@ -1,0 +1,28 @@
+{
+  "sessionId": "SOOjWKwXjOGVkAkA7TSTTxuw9vpmHNqP",
+  "fileId": "86719dc9-cf25-47d2-9215-25d67cb4309e",
+  "upload": {},
+  "payment": {
+    "status": 201,
+    "ok": true,
+    "data": {
+      "method": "cash",
+      "status": "paid",
+      "amountPaise": 2500,
+      "error": null
+    }
+  },
+  "job": {
+    "status": 202,
+    "ok": true,
+    "data": {
+      "status": "printing",
+      "error": null
+    }
+  },
+  "finalStatus": {
+    "status": "printing",
+    "error": null
+  },
+  "code": "594856"
+}

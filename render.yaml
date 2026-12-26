@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: printdesk-station
+    runtime: node
+    plan: starter
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node server/index.mjs
+    healthCheckPath: /api/health
+    disk:
+      name: printdesk-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.0
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: PRINTDESK_DATA_DIR
+        value: /var/data
+      - key: SESSION_TTL_MINUTES
+        value: 45
+      - key: META_GRAPH_API_VERSION
+        value: v25.0
+      - key: META_VERIFY_TOKEN
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_ACCESS_TOKEN
+        sync: false
+      - key: META_PHONE_NUMBER_ID
+        sync: false
