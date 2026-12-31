@@ -18,6 +18,10 @@ function isEditableField(target: EventTarget | null): target is EditableField {
   return textInputTypes.has(target.type.toLowerCase()) && !target.disabled && !target.readOnly;
 }
 
+function isGlobalKeyboardDisabled(field: EditableField | null): boolean {
+  return Boolean(field?.closest('[data-global-virtual-keyboard="off"]'));
+}
+
 function setFieldValue(field: EditableField, value: string, cursor: number) {
   if (field instanceof HTMLTextAreaElement) {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
@@ -45,6 +49,11 @@ export default function VirtualKeyboard() {
   useEffect(() => {
     const handleFocusIn = (event: FocusEvent) => {
       if (!isEditableField(event.target)) return;
+      if (isGlobalKeyboardDisabled(event.target)) {
+        setActiveField(null);
+        setOpen(false);
+        return;
+      }
       setActiveField(event.target);
       setOpen(true);
       setShifted(false);
@@ -56,7 +65,7 @@ export default function VirtualKeyboard() {
       window.setTimeout(() => {
         const focused = document.activeElement;
         if (keyboardRef.current?.contains(focused)) return;
-        if (!isEditableField(focused)) {
+        if (!isEditableField(focused) || isGlobalKeyboardDisabled(focused)) {
           setActiveField(null);
           setOpen(false);
           setShifted(false);
