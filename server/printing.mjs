@@ -5,8 +5,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { degrees, PDFDocument } from 'pdf-lib';
 
-const sumatraPath = process.env.SUMATRA_PATH
-  || join(process.env.LOCALAPPDATA || '', 'SumatraPDF', 'SumatraPDF.exe');
 const printerName = (process.env.PRINTER_NAME || '').trim();
 export const duplexPrintingEnabled = process.env.PRINTER_DUPLEX === 'true';
 const powershellPath = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -32,6 +30,28 @@ export class PrintError extends Error {
     super(code);
     this.code = code;
   }
+}
+
+export async function resolveSumatraPath(environment = process.env) {
+  const configuredPath = (environment.SUMATRA_PATH || '').trim();
+  const localAppData = (environment.LOCALAPPDATA || '').trim();
+  const candidates = [
+    configuredPath,
+    localAppData ? join(localAppData, 'SumatraPDF', 'SumatraPDF.exe') : '',
+    localAppData ? join(localAppData, 'Programs', 'SumatraPDF', 'SumatraPDF.exe') : '',
+    environment.ProgramFiles ? join(environment.ProgramFiles, 'SumatraPDF', 'SumatraPDF.exe') : '',
+    environment['ProgramFiles(x86)'] ? join(environment['ProgramFiles(x86)'], 'SumatraPDF', 'SumatraPDF.exe') : '',
+  ].filter(Boolean);
+
+  for (const candidate of [...new Set(candidates)]) {
+    try {
+      const file = await stat(candidate);
+      if (file.isFile()) return candidate;
+    } catch {
+      // Try the next known Windows install location.
+    }
+  }
+  return null;
 }
 
 function run(file, args, timeout) {
@@ -80,12 +100,7 @@ async function hasSignature(filePath, extension) {
 }
 
 export async function printerReady() {
-  try {
-    await stat(sumatraPath);
-    return true;
-  } catch {
-    return false;
-  }
+  return Boolean(await resolveSumatraPath());
 }
 
 export async function getPrinterQueue() {
@@ -115,6 +130,8 @@ function sumatraSettings({ colorMode, copies, duplex }) {
 }
 
 async function sendToPrinter(pdfOrImagePath, settings) {
+  const sumatraPath = await resolveSumatraPath();
+  if (!sumatraPath) throw new PrintError('print-service-not-installed');
   const args = printerName ? ['-print-to', printerName] : ['-print-to-default'];
   args.push('-print-settings', sumatraSettings(settings), '-silent', pdfOrImagePath);
   await run(sumatraPath, args, printTimeoutMs);
