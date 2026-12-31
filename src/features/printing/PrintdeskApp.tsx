@@ -12,6 +12,7 @@ import {
   FolderOpen,
   HardDrive,
   IndianRupee,
+  Keyboard,
   Layers2,
   LoaderCircle,
   Mic,
@@ -22,6 +23,7 @@ import {
   QrCode,
   RectangleHorizontal,
   RectangleVertical,
+  Search,
   RotateCcw,
   RotateCw,
   Settings2,
@@ -44,6 +46,7 @@ type ReceiveStatus = 'waiting' | 'success' | 'failed';
 type PaymentStatus = 'setup' | 'creating' | 'waiting' | 'failed' | 'paid';
 type PaymentMethod = 'upi' | 'cash' | 'wallet';
 type UsbFile = { path: string; name: string; size: number; type: string };
+type UsbKeyboardLanguage = 'en' | 'ta';
 type VoiceLanguage = 'en' | 'ta';
 type BrowserSpeechRecognition = {
   lang: string;
@@ -67,6 +70,14 @@ declare global {
 }
 
 const voiceStorageKey = 'printdesk-voice-language';
+const usbEnglishKeyboardRows = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const usbTamilKeyboardRows = [
+  ['அ', 'ஆ', 'இ', 'ஈ', 'உ', 'ஊ', 'எ', 'ஏ', 'ஐ'],
+  ['ஒ', 'ஓ', 'ஔ', 'ஃ', 'க', 'ங', 'ச', 'ஞ', 'ட'],
+  ['ண', 'த', 'ந', 'ப', 'ம', 'ய', 'ர', 'ல', 'வ'],
+  ['ழ', 'ள', 'ற', 'ன', 'ஜ', 'ஷ', 'ஸ', 'ஹ', '்'],
+  ['ா', 'ி', 'ீ', 'ு', 'ூ', 'ெ', 'ே', 'ை', 'ொ', 'ோ', 'ௌ'],
+];
 const validIndianMobileNumber = (value: string) => /^[6-9]\d{9}$/.test(value);
 const readVoiceLanguage = (): VoiceLanguage => {
   try {
@@ -606,14 +617,25 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
   const [addMoreFilesBusy, setAddMoreFilesBusy] = useState(false);
   const [addMoreFilesError, setAddMoreFilesError] = useState('');
   const [usbBusy, setUsbBusy] = useState(false);
+  const [usbActivity, setUsbActivity] = useState<'finding' | 'checking' | null>(null);
   const [usbError, setUsbError] = useState('');
   const [usbDrive, setUsbDrive] = useState('');
   const [usbFiles, setUsbFiles] = useState<UsbFile[]>([]);
+  const [usbSearchQuery, setUsbSearchQuery] = useState('');
+  const [usbKeyboardOpen, setUsbKeyboardOpen] = useState(false);
+  const [usbKeyboardLanguage, setUsbKeyboardLanguage] = useState<UsbKeyboardLanguage>('en');
   const [selectedUsbPaths, setSelectedUsbPaths] = useState<string[]>([]);
+  const [usbFilesImported, setUsbFilesImported] = useState(false);
+  const [usbEjectBusy, setUsbEjectBusy] = useState(false);
+  const [usbEjectComplete, setUsbEjectComplete] = useState(false);
+  const [usbEjectError, setUsbEjectError] = useState('');
+  const [usbImportedDrive, setUsbImportedDrive] = useState('');
+  const usbSearchInput = useRef<HTMLInputElement>(null);
   const [showInstitutionalDocuments, setShowInstitutionalDocuments] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('setup');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
   const [paymentMethodSelected, setPaymentMethodSelected] = useState(false);
+  const [paymentMethodExpanded, setPaymentMethodExpanded] = useState<'upi' | 'wallet' | null>(null);
   const [walletAvailable, setWalletAvailable] = useState(false);
   const [studentInstitutionCode, setStudentInstitutionCode] = useState('');
   const [studentDepartmentCode, setStudentDepartmentCode] = useState('');
@@ -1205,30 +1227,36 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
 
   const scanUsbFiles = async () => {
     setUsbBusy(true);
+    setUsbActivity('finding');
     setUsbError('');
     setUsbFiles([]);
+    setUsbSearchQuery('');
+    setUsbKeyboardOpen(false);
+    setUsbKeyboardLanguage('en');
     setSelectedUsbPaths([]);
     try {
       const scanResponse = await fetch('/api/usb/scan', { method: 'POST' });
       const scan = await scanResponse.json();
-      if (!scanResponse.ok || !scan.clean) throw new Error(scan.error === 'no-usb-device' ? 'Insert a USB flash device and try again.' : scan.reason === 'scan-in-progress' ? 'Windows Defender is already scanning this device. Please wait for that scan to finish, then try again.' : scan.reason === 'scan-timeout' ? 'The USB scan took too long. Remove the drive, check it with Windows Security, and try again.' : 'Windows Defender could not complete the USB scan. This does not confirm malware; remove the drive and contact the attendant.');
+      if (!scanResponse.ok || scan.error) throw new Error(scan.error === 'no-usb-device' ? 'Insert a USB flash device and try again.' : 'Could not detect the USB device.');
       const drive = String(scan.drives?.[0] || '');
       const filesResponse = await fetch(`/api/usb/files?drive=${encodeURIComponent(drive)}`);
       const result = await filesResponse.json();
-      if (!filesResponse.ok) throw new Error('Could not read the scanned USB device.');
+      if (!filesResponse.ok) throw new Error('Could not read the USB files.');
       setUsbDrive(drive);
       setUsbFiles(Array.isArray(result.files) ? result.files : []);
-      if (!result.files?.length) setUsbError('No supported PDF, DOC, DOCX, JPG, JPEG, or PNG files were found.');
+      if (!result.files?.length) setUsbError('No supported PDF, DOCX, Excel, JPG, JPEG, or PNG files were found.');
     } catch (error) {
       setUsbError(error instanceof Error ? error.message : 'Could not scan the USB device.');
     } finally {
       setUsbBusy(false);
+      setUsbActivity(null);
     }
   };
 
   const addSelectedUsbFiles = async () => {
     if (!sessionId || !selectedUsbPaths.length || usbBusy) return;
     setUsbBusy(true);
+    setUsbActivity('checking');
     setUsbError('');
     try {
       const response = await fetch(`/api/intake/sessions/${encodeURIComponent(sessionId)}/usb-files`, {
@@ -1237,7 +1265,7 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
         body: JSON.stringify({ drive: usbDrive, files: selectedUsbPaths }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error === 'usb-device-removed' ? 'USB device was removed. Insert it again and rescan.' : 'Could not add the selected USB files.');
+      if (!response.ok) throw new Error(result.error === 'usb-device-removed' ? 'USB device was removed. Insert it again and rescan.' : result.error === 'usb-scan-timeout' ? 'The selected files took too long to scan. Please try fewer files.' : result.error === 'usb-scan-failed' ? 'Windows Defender could not finish checking the selected files. They were not imported; try again or ask the attendant.' : 'Could not add the selected USB files.');
       const addedFiles: PrintFile[] = (result.files || []).map((file: InitialPrintFile) => ({
         id: file.id,
         name: file.name,
@@ -1251,12 +1279,43 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
       }));
       setFiles((current) => [...current, ...addedFiles]);
       setReceiveStatus('success');
+      setUsbFilesImported(true);
+      setUsbImportedDrive(usbDrive);
+      setUsbEjectComplete(false);
+      setUsbEjectError('');
       setUsbFiles((current) => current.filter((file) => !selectedUsbPaths.includes(file.path)));
       setSelectedUsbPaths([]);
     } catch (error) {
       setUsbError(error instanceof Error ? error.message : 'Could not add the selected USB files.');
     } finally {
       setUsbBusy(false);
+      setUsbActivity(null);
+    }
+  };
+
+  const safelyRemoveUsbDrive = async () => {
+    if (!usbImportedDrive || usbEjectBusy || usbEjectComplete) return;
+    setUsbEjectBusy(true);
+    setUsbEjectError('');
+    try {
+      const response = await fetch('/api/usb/eject', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ drive: usbImportedDrive }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error === 'usb-device-removed'
+        ? 'USB drive is no longer connected. It may already have been removed.'
+        : result.error === 'usb-eject-in-use'
+          ? 'Windows still reports a process or background service is using this USB drive. This can happen even when no documents are visibly open. Wait a few seconds and retry; your completed print job is not affected.'
+          : result.error === 'usb-eject-blocked'
+            ? 'Windows or the USB device declined safe removal. Wait a few seconds and retry, or use the Windows safely-remove control; your completed print job is not affected.'
+        : 'Windows could not safely eject the USB drive. Close any open files and try again, or use Windows safely-remove controls.');
+      setUsbEjectComplete(true);
+    } catch (error) {
+      setUsbEjectError(error instanceof Error ? error.message : 'Could not safely remove the USB drive. Printing is not affected.');
+    } finally {
+      setUsbEjectBusy(false);
     }
   };
 
@@ -1690,6 +1749,7 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
         setWalletRefundStatus(result.refundStatus || null);
         if (result.status === 'refunded') {
           setPaymentMethod('wallet');
+          setPaymentMethodExpanded('wallet');
           setPaymentStatus('setup');
           setPaymentMethodSelected(true);
           setPrintState('idle');
@@ -1773,7 +1833,11 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
       }
 
       setPaymentStatus('setup');
+      setPaymentMethod('upi');
       setPaymentMethodSelected(false);
+      setPaymentMethodExpanded(null);
+      setPaymentImageUrl('');
+      setPaymentError('');
       setStage('payment');
     } catch (error) {
       setPdfPreparationError(error instanceof Error ? error.message : 'Could not prepare PDF files. Please retry.');
@@ -1823,6 +1887,10 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
   </>;
 
   const startNewJob = () => {
+    setUsbFilesImported(false);
+    setUsbImportedDrive('');
+    setUsbEjectComplete(false);
+    setUsbEjectError('');
     regenerateQr();
     setSides('single');
     if (onStartNewJob) onStartNewJob();
@@ -1831,9 +1899,10 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
 
   useEffect(() => {
     if (stage !== 'print' || printState !== 'sent' || printerQueueAvailable !== true || printerQueueCount !== 0) return;
-    const timeout = window.setTimeout(startNewJob, collectionStatus === 'received' ? 3_000 : 180_000);
+    const usbEjectPending = collectionStatus === 'received' && usbFilesImported && !usbEjectComplete;
+    const timeout = window.setTimeout(startNewJob, collectionStatus === 'received' && !usbEjectPending ? 3_000 : 180_000);
     return () => window.clearTimeout(timeout);
-  }, [stage, printState, printerQueueAvailable, printerQueueCount, collectionStatus]);
+  }, [stage, printState, printerQueueAvailable, printerQueueCount, collectionStatus, usbFilesImported, usbEjectComplete]);
 
   useEffect(() => {
     if (!phoneTransferOnly || stage !== 'phone-transfer' || paymentStatus !== 'paid' || !scanPhoneTransfer) return;
@@ -1935,7 +2004,7 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
             ? phoneTransferOnly
               ? spokenText(voiceLanguage, 'Payment confirmed. Preparing your phone transfer.', 'கட்டணம் உறுதிசெய்யப்பட்டது. தொலைபேசி பரிமாற்றம் தயாராகிறது.')
               : spokenText(voiceLanguage, `Payment is confirmed for ${total.toFixed(2)} rupees. Please click Send to printer.`, `${total.toFixed(2)} ரூபாய்க்கான கட்டணம் உறுதிசெய்யப்பட்டது. அச்சுப்பொறிக்கு அனுப்பு என்பதைத் தட்டவும்.`)
-            : spokenText(voiceLanguage, `The amount due is ${total.toFixed(2)} rupees. Scan the UPI payment QR and wait for payment verification before continuing. A QR scan or payment message alone is not proof of payment.`, `செலுத்த வேண்டிய தொகை ${total.toFixed(2)} ரூபாய். UPI கட்டண QR-ஐ ஸ்கேன் செய்து, தொடர்வதற்கு முன் கட்டண உறுதிப்பாட்டிற்காகக் காத்திருக்கவும். QR ஸ்கேன் அல்லது கட்டணச் செய்தி மட்டும் கட்டணச் சான்றல்ல.`)
+            : spokenText(voiceLanguage, `The amount due is ${total.toFixed(2)} rupees. Choose UPI or Student Wallet and wait for payment verification before continuing.`, `செலுத்த வேண்டிய தொகை ${total.toFixed(2)} ரூபாய். UPI அல்லது Student Wallet-ஐத் தேர்ந்தெடுத்து, தொடர்வதற்கு முன் கட்டண உறுதிப்பாட்டிற்காகக் காத்திருக்கவும்.`)
           : stage === 'phone-transfer'
             ? spokenText(voiceLanguage, 'First scan the Wi-Fi QR to connect your phone, if needed. Then scan the PrinScaX QR and approve access to download your documents.', 'தேவைப்பட்டால் முதலில் Wi-Fi QR-ஐ ஸ்கேன் செய்து தொலைபேசியை இணைக்கவும். பின்னர் PrinScaX QR-ஐ ஸ்கேன் செய்து, ஆவணங்களைப் பதிவிறக்க அனுமதி அளிக்கவும்.')
           : stage === 'print'
@@ -1953,6 +2022,52 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
                 ? spokenText(voiceLanguage, 'Your job is being sent to the printer. Please wait a moment.', 'உங்கள் அச்சு வேலை அச்சுப்பொறிக்கு அனுப்பப்படுகிறது. சிறிது நேரம் காத்திருக்கவும்.')
                 : spokenText(voiceLanguage, 'Payment is confirmed. Please click Send to printer to start printing.', 'கட்டணம் உறுதிசெய்யப்பட்டது. அச்சிடத் தொடங்க அச்சுப்பொறிக்கு அனுப்பு என்பதைத் தட்டவும்.')
             : '';
+
+  const togglePaymentMethod = (method: 'upi' | 'wallet') => {
+    if (['creating', 'waiting'].includes(paymentStatus) && paymentMethod !== method) return;
+    if (paymentMethodExpanded === method) {
+      setPaymentMethodExpanded(null);
+      return;
+    }
+    if (paymentStatus === 'failed' && paymentMethod !== method) {
+      setPaymentStatus('setup');
+      setPaymentError('');
+    }
+    setPaymentMethod(method);
+    setPaymentMethodSelected(true);
+    setPaymentMethodExpanded(method);
+  };
+
+  const setUsbSearchAtCursor = (value: string, cursor: number) => {
+    setUsbSearchQuery(value);
+    window.requestAnimationFrame(() => {
+      const input = usbSearchInput.current;
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(cursor, cursor);
+    });
+  };
+
+  const insertUsbSearchText = (text: string) => {
+    const input = usbSearchInput.current;
+    const start = input?.selectionStart ?? usbSearchQuery.length;
+    const end = input?.selectionEnd ?? start;
+    setUsbSearchAtCursor(`${usbSearchQuery.slice(0, start)}${text}${usbSearchQuery.slice(end)}`, start + text.length);
+  };
+
+  const backspaceUsbSearch = () => {
+    const input = usbSearchInput.current;
+    const start = input?.selectionStart ?? usbSearchQuery.length;
+    const end = input?.selectionEnd ?? start;
+    if (start === 0 && end === 0) return;
+    const previousCharacter = start === end ? Array.from(usbSearchQuery.slice(0, start)).pop() : '';
+    const removeFrom = start - (previousCharacter?.length || 0);
+    setUsbSearchAtCursor(`${usbSearchQuery.slice(0, removeFrom)}${usbSearchQuery.slice(end)}`, removeFrom);
+  };
+
+  const normalizedUsbSearch = usbSearchQuery.normalize('NFKC').toLowerCase().trim();
+  const matchingUsbFiles = usbFiles.filter((file) => !normalizedUsbSearch
+    || `${file.name} ${file.path}`.normalize('NFKC').toLowerCase().includes(normalizedUsbSearch));
 
   return (
     <div className="customer-app">
@@ -2044,7 +2159,7 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
               {sessionId ? <><QRCodeSVG className="paid-scan-share-qr" value={uploadUrl} title={tx('Scan to upload documents to the station', 'நிலையத்திற்கு ஆவணங்களைப் பதிவேற்ற ஸ்கேன் செய்யவும்')} size={190} bgColor="#ffffff" fgColor="#173d32" level="M" /><small>{tx('Keep this upload link private.', 'இந்தப் பதிவேற்ற இணைப்பை ரகசியமாக வைத்திருங்கள்.')}</small></> : <div className="phone-transfer-qr-placeholder" role="status">{sessionError || tx('Preparing upload QR…', 'பதிவேற்ற QR தயாராகிறது…')}</div>}
             </section>
           </div>
-          <div className="connect-actions"><button className="text-button" onClick={() => { setSessionError(''); if (onBackToServices) onBackToServices(); else setStage('welcome'); }}><ArrowLeft size={15} /> {spokenText(voiceLanguage, 'Back', 'பின்னால்')}</button><div className="connect-source-actions"><button type="button" className="outline-button institutional-docs-button" disabled={!sessionId} onClick={() => setShowInstitutionalDocuments(true)}><FolderOpen size={16} /> {tx('Institutional Documents', 'நிறுவன ஆவணங்கள்')}</button><button className="outline-button usb-select-button" disabled={!sessionId || usbBusy} onClick={() => { setStage('receive'); void scanUsbFiles(); }}><HardDrive size={16} /> {usbBusy ? tx('Scanning USB…', 'USB-ஐ ஸ்கேன் செய்கிறது…') : tx('Select files from USB', 'USB-லிருந்து கோப்புகளைத் தேர்வு')}</button></div></div>
+          <div className="connect-actions"><button className="text-button" onClick={() => { setSessionError(''); if (onBackToServices) onBackToServices(); else setStage('welcome'); }}><ArrowLeft size={15} /> {spokenText(voiceLanguage, 'Back', 'பின்னால்')}</button><div className="connect-source-actions"><button type="button" className="outline-button institutional-docs-button" disabled={!sessionId} onClick={() => setShowInstitutionalDocuments(true)}><FolderOpen size={16} /> {tx('Institutional Documents', 'நிறுவன ஆவணங்கள்')}</button><button className="outline-button usb-select-button" disabled={!sessionId || usbBusy} onClick={() => { setStage('receive'); void scanUsbFiles(); }}><HardDrive size={16} /> {usbBusy ? tx('Finding USB files…', 'USB கோப்புகளைத் தேடுகிறது…') : tx('Select files from USB', 'USB-லிருந்து கோப்புகளைத் தேர்வு')}</button></div></div>
           {sessionError && <button className="text-button retry-api-button" onClick={() => void requestIntakeSession(customerPhone)}><RotateCcw size={14} /> Retry connection</button>}
         </section>}
 
@@ -2064,13 +2179,71 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
           </div> : <>
             <div className={`upload-zone ${dragging ? 'dragging' : ''}`} onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); void addFiles(event.dataTransfer.files); }}>
               <span className="upload-symbol"><Upload size={22} /></span><strong>{tx('Drop files to receive them', 'கோப்புகளை இங்கே விடுங்கள்')}</strong><span>{tx('PDF, PNG, JPEG, Excel, or DOCX · up to 25 MB', 'PDF, PNG, JPEG, Excel அல்லது DOCX · 25 MB வரை')}</span>
-              <div className="upload-zone-actions"><button className="outline-button" onClick={() => fileInput.current?.click()}>{tx('Browse this device', 'இந்த சாதனத்தில் தேடவும்')}</button><button className="outline-button usb-select-button" onClick={() => void scanUsbFiles()} disabled={usbBusy}><HardDrive size={16} /> {usbBusy ? tx('Scanning USB…', 'USB-ஐ ஸ்கேன் செய்கிறது…') : tx('Select files from USB', 'USB-லிருந்து கோப்புகளைத் தேர்வு')}</button></div>
+              <div className="upload-zone-actions"><button className="outline-button" onClick={() => fileInput.current?.click()}>{tx('Browse this device', 'இந்த சாதனத்தில் தேடவும்')}</button><button className="outline-button usb-select-button" onClick={() => void scanUsbFiles()} disabled={usbBusy}><HardDrive size={16} /> {usbBusy ? tx('Finding USB files…', 'USB கோப்புகளைத் தேடுகிறது…') : tx('Select files from USB', 'USB-லிருந்து கோப்புகளைத் தேர்வு')}</button></div>
               <input ref={fileInput} className="visually-hidden" type="file" multiple accept=".pdf,.docx,.jpg,.jpeg,.png,.xls,.xlsx" onChange={(event) => { if (event.target.files) void addFiles(event.target.files); event.target.value = ''; }} />
             </div>
             {(usbBusy || usbError || usbFiles.length > 0) && <div className="usb-panel" role="region" aria-label={tx('USB file selection', 'USB கோப்பு தேர்வு')}>
-              <div className="usb-panel-heading"><div><strong><HardDrive size={17} /> {usbBusy ? tx('Scanning USB device…', 'USB சாதனத்தை ஸ்கேன் செய்கிறது…') : tx('USB device scanned', 'USB சாதனம் ஸ்கேன் செய்யப்பட்டது')}</strong><span>{usbBusy ? tx('Windows Defender is checking the removable drive. File selection will become available when the scan finishes.', 'Windows Defender removable drive-ஐ சரிபார்க்கிறது. ஸ்கேன் முடிந்ததும் கோப்புகளைத் தேர்வு செய்யலாம்.') : tx('Only supported files are shown after the security scan. Never open files directly from the USB device.', 'பாதுகாப்பு ஸ்கேனுக்குப் பிறகு ஆதரிக்கப்படும் கோப்புகள் மட்டுமே காட்டப்படும். USB-யிலிருந்து கோப்புகளை நேரடியாகத் திறக்க வேண்டாம்.')}</span></div><div className="usb-panel-actions"><button type="button" className="text-button" onClick={() => setStage('connect')}><ArrowLeft size={15} /> {tx('Back to QR', 'QR திரைக்குத் திரும்பு')}</button><button className="text-button" onClick={() => void scanUsbFiles()} disabled={usbBusy}>{tx('Rescan', 'மீண்டும் ஸ்கேன்')}</button></div></div>
+              <div className="usb-panel-heading"><div><strong><HardDrive size={17} /> {usbBusy ? usbActivity === 'checking' ? tx('Checking selected files…', 'தேர்ந்தெடுத்த கோப்புகளைச் சரிபார்க்கிறது…') : tx('Finding files on USB…', 'USB-யில் கோப்புகளைத் தேடுகிறது…') : tx('USB files', 'USB கோப்புகள்')}</strong><span>{usbBusy ? usbActivity === 'checking' ? tx('Windows Defender is checking only the files you selected.', 'Windows Defender நீங்கள் தேர்ந்தெடுத்த கோப்புகளை மட்டும் சரிபார்க்கிறது.') : tx('Supported files from all folders will appear here. Defender checks your selection before import.', 'அனைத்து கோப்புறைகளிலும் உள்ள ஆதரிக்கப்படும் கோப்புகள் இங்கே தோன்றும். இறக்குமதிக்கு முன் தேர்ந்தெடுத்தவற்றை Defender சரிபார்க்கும்.') : tx('Choose files from any folder. Windows Defender checks only selected files before they are imported.', 'எந்தக் கோப்புறையிலிருந்தும் கோப்புகளைத் தேர்ந்தெடுக்கவும். இறக்குமதிக்கு முன் தேர்ந்தெடுத்த கோப்புகளை மட்டும் Windows Defender சரிபார்க்கும்.')}</span></div><div className="usb-panel-actions"><button type="button" className="text-button" onClick={() => setStage('connect')}><ArrowLeft size={15} /> {tx('Back to QR', 'QR திரைக்குத் திரும்பு')}</button><button className="text-button" onClick={() => void scanUsbFiles()} disabled={usbBusy}>{tx('Rescan', 'மீண்டும் ஸ்கேன்')}</button></div></div>
               {usbError && <div className="upload-message upload-error" role="alert"><CircleAlert size={17} /><span>{usbError}</span></div>}
-              {usbFiles.length > 0 && <><div className="usb-file-list">{usbFiles.map((file) => <label className="usb-file-row" key={file.path}><input type="checkbox" checked={selectedUsbPaths.includes(file.path)} onChange={(event) => setSelectedUsbPaths((current) => event.target.checked ? [...current, file.path] : current.filter((path) => path !== file.path))} /><span><strong>{file.name}</strong><small>{formatBytes(file.size)} · {file.type.toUpperCase().slice(1)}</small></span></label>)}</div><button className="primary-button" disabled={!selectedUsbPaths.length || usbBusy} onClick={() => void addSelectedUsbFiles()}><HardDrive size={16} /> {usbBusy ? tx('Copying safely…', 'பாதுகாப்பாக நகலெடுக்கிறது…') : tx('Add selected USB files', 'தேர்ந்தெடுத்த USB கோப்புகளைச் சேர்க்கவும்')}</button></>}
+              {usbFiles.length > 0 && <>
+                <div className="usb-search-tools">
+                  <label className="usb-search-field">
+                    <Search size={17} aria-hidden="true" />
+                    <input
+                      ref={usbSearchInput}
+                      type="search"
+                      data-global-virtual-keyboard="off"
+                      aria-label={tx('Search USB files and folders', 'USB கோப்புகள் மற்றும் கோப்புறைகளைத் தேடவும்')}
+                      placeholder={tx('Search file or folder name…', 'கோப்பு அல்லது கோப்புறை பெயரைத் தேடவும்…')}
+                      value={usbSearchQuery}
+                      onChange={(event) => setUsbSearchQuery(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="outline-button usb-keyboard-toggle"
+                    aria-expanded={usbKeyboardOpen}
+                    aria-controls="usb-search-keyboard"
+                    onClick={() => setUsbKeyboardOpen((open) => !open)}
+                  ><Keyboard size={16} /> {usbKeyboardOpen ? tx('Hide keyboard', 'விசைப்பலகையை மறை') : tx('Keyboard', 'விசைப்பலகை')}</button>
+                </div>
+                {usbKeyboardOpen && <div id="usb-search-keyboard" className="usb-search-keyboard" role="group" aria-label={tx('USB search virtual keyboard', 'USB தேடல் மெய்நிகர் விசைப்பலகை')}>
+                  <div className="usb-search-keyboard-heading">
+                    <strong>{tx('Virtual keyboard', 'மெய்நிகர் விசைப்பலகை')}</strong>
+                    <div className="usb-keyboard-languages">
+                      <button type="button" aria-pressed={usbKeyboardLanguage === 'en'} onClick={() => setUsbKeyboardLanguage('en')}>English</button>
+                      <button type="button" aria-pressed={usbKeyboardLanguage === 'ta'} onClick={() => setUsbKeyboardLanguage('ta')}>தமிழ்</button>
+                    </div>
+                  </div>
+                  <div className="usb-search-key-rows">
+                    {(usbKeyboardLanguage === 'en'
+                      ? usbEnglishKeyboardRows.map((row) => row.split(''))
+                      : usbTamilKeyboardRows).map((row, rowIndex) => <div className="usb-search-key-row" key={`usb-key-row-${rowIndex}`}>
+                      {row.map((key, keyIndex) => <button
+                        type="button"
+                        className="usb-search-key"
+                        key={`${rowIndex}-${keyIndex}`}
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => insertUsbSearchText(key)}
+                      >{key}</button>)}
+                    </div>)}
+                  </div>
+                  <div className="usb-search-keyboard-actions">
+                    <button type="button" className="usb-search-key usb-search-space" onPointerDown={(event) => event.preventDefault()} onClick={() => insertUsbSearchText(' ')}>{tx('Space', 'இடைவெளி')}</button>
+                    {['.', '-', '_'].map((key) => <button type="button" className="usb-search-key" key={key} onPointerDown={(event) => event.preventDefault()} onClick={() => insertUsbSearchText(key)}>{key}</button>)}
+                    <button type="button" className="usb-search-key" aria-label={tx('Backspace', 'பின்னோக்கு')} onPointerDown={(event) => event.preventDefault()} onClick={backspaceUsbSearch}>⌫</button>
+                    <button type="button" className="usb-search-key" onPointerDown={(event) => event.preventDefault()} onClick={() => setUsbSearchAtCursor('', 0)}>{tx('Clear', 'அழி')}</button>
+                  </div>
+                </div>}
+                <span className="usb-search-count" aria-live="polite">{tx(`Showing ${matchingUsbFiles.length} of ${usbFiles.length} files`, `${usbFiles.length} கோப்புகளில் ${matchingUsbFiles.length} காட்டப்படுகிறது`)}</span>
+                {matchingUsbFiles.length ? <div className="usb-file-list">{matchingUsbFiles.map((file) => {
+                const isSelected = selectedUsbPaths.includes(file.path);
+                const tooLarge = file.size <= 0 || file.size > 25_000_000;
+                const folder = file.path.split(/[\\/]/).slice(0, -1).join(' / ');
+                return <label className="usb-file-row" key={file.path}><input type="checkbox" checked={isSelected} disabled={tooLarge || (!isSelected && selectedUsbPaths.length >= Math.max(0, 10 - files.length))} onChange={(event) => setSelectedUsbPaths((current) => event.target.checked ? [...current, file.path] : current.filter((path) => path !== file.path))} /><span><strong>{file.name}</strong><small>{folder && `${folder} · `}{formatBytes(file.size)} · {file.type.toUpperCase().slice(1)}{tooLarge ? ` · ${tx('Unavailable (max 25 MB)', 'கிடைக்காது (அதிகபட்சம் 25 MB)')}` : ''}</small></span></label>;
+                })}</div> : <p className="usb-search-empty" role="status">{tx('No USB files match your search.', 'உங்கள் தேடலுக்கு USB கோப்புகள் எதுவும் பொருந்தவில்லை.')}</p>}
+                <button className="primary-button" disabled={!selectedUsbPaths.length || usbBusy} onClick={() => void addSelectedUsbFiles()}><HardDrive size={16} /> {usbBusy ? usbActivity === 'checking' ? tx('Checking selected files…', 'தேர்ந்தெடுத்த கோப்புகளைச் சரிபார்க்கிறது…') : tx('Working…', 'செயல்படுகிறது…') : tx('Add selected USB files', 'தேர்ந்தெடுத்த USB கோப்புகளைச் சேர்க்கவும்')}</button>
+              </>}
             </div>}
             {receiveStatus === 'success' ? <div className="received-block" role="status">
               <div className="success-banner"><BadgeCheck size={20} /><div><strong>{tx('Documents received successfully', 'ஆவணங்கள் வெற்றிகரமாகப் பெறப்பட்டன')}</strong><span>{files.length} {tx('file(s) ready for print setup', 'கோப்புகள் Print அமைப்புக்கு தயாராக உள்ளன')}</span></div></div>
@@ -2150,7 +2323,7 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
         {stage === 'payment' && <section className="flow-panel payment-stage">
           <div className="stage-heading"><div><span className="overline">{tx('STEP 05 · PAYMENT', 'படி 05 · கட்டணம்')}</span><h1>{phoneTransferOnly ? tx('Pay to send scans to your phone', 'ஸ்கேன் ஆவணங்களைத் தொலைபேசிக்கு அனுப்பக் கட்டணம் செலுத்துங்கள்') : tx('Pay for your Print job', 'உங்கள் Print வேலைக்குப் பணம் செலுத்துங்கள்')}</h1><p>{phoneTransferOnly
             ? tx('Pay by UPI only. After payment is confirmed, PrinScaX will show a separate QR for your scanned documents. This will not send anything to the printer.', 'UPI மூலம் மட்டும் செலுத்துங்கள். கட்டணம் உறுதிசெய்யப்பட்டதும், ஸ்கேன் ஆவணங்களுக்கான தனி QR குறியீட்டை PrinScaX காட்டும். ஆவணங்கள் அச்சுப்பொறிக்கு அனுப்பப்படாது.')
-            : tx('Pay by UPI only. Scan the payment QR and wait for the station to verify the payment.', 'UPI மூலம் மட்டும் செலுத்துங்கள். கட்டண QR-ஐ ஸ்கேன் செய்து, நிலையம் கட்டணத்தைச் சரிபார்க்கும் வரை காத்திருக்கவும்.')}</p></div><span className={`payment-pill ${paymentStatus}`}>{paymentStatus === 'paid' ? <><Check size={13} /> {paymentMethod === 'cash' ? tx('CASH CONFIRMED', 'ரொக்கம் உறுதி') : paymentMethod === 'wallet' ? tx('WALLET PAID', 'Wallet செலுத்தப்பட்டது') : tx('PAID · VERIFIED', 'செலுத்தப்பட்டது · உறுதி')}</> : paymentStatus === 'failed' ? <><CircleAlert size={13} /> {tx('PAYMENT SETUP FAILED', 'கட்டண அமைப்பு தோல்வி')}</> : paymentStatus === 'creating' ? tx('CREATING PAYMENT', 'கட்டணத்தை உருவாக்குகிறது') : paymentStatus === 'waiting' ? paymentMethod === 'cash' ? tx('CASH CONFIRMATION', 'ரொக்க உறுதிப்பாடு') : paymentMethod === 'wallet' ? tx('CHECKING WALLET', 'Wallet சரிபார்க்கப்படுகிறது') : tx('AWAITING VERIFICATION', 'உறுதிப்பாட்டுக்காக காத்திருக்கிறது') : tx('PAYMENT NOT STARTED', 'கட்டணம் தொடங்கவில்லை')}</span></div>
+            : tx('Choose UPI or Student Wallet. Payment must be verified before printing.', 'UPI அல்லது Student Wallet-ஐத் தேர்ந்தெடுக்கவும். அச்சிடுவதற்கு முன் கட்டணம் உறுதிப்படுத்தப்பட வேண்டும்.')}</p></div><span className={`payment-pill ${paymentStatus}`}>{paymentStatus === 'paid' ? <><Check size={13} /> {paymentMethod === 'cash' ? tx('CASH CONFIRMED', 'ரொக்கம் உறுதி') : paymentMethod === 'wallet' ? tx('WALLET PAID', 'Wallet செலுத்தப்பட்டது') : tx('PAID · VERIFIED', 'செலுத்தப்பட்டது · உறுதி')}</> : paymentStatus === 'failed' ? <><CircleAlert size={13} /> {tx('PAYMENT SETUP FAILED', 'கட்டண அமைப்பு தோல்வி')}</> : paymentStatus === 'creating' ? tx('CREATING PAYMENT', 'கட்டணத்தை உருவாக்குகிறது') : paymentStatus === 'waiting' ? paymentMethod === 'cash' ? tx('CASH CONFIRMATION', 'ரொக்க உறுதிப்பாடு') : paymentMethod === 'wallet' ? tx('CHECKING WALLET', 'Wallet சரிபார்க்கப்படுகிறது') : tx('AWAITING VERIFICATION', 'உறுதிப்பாட்டுக்காக காத்திருக்கிறது') : tx('PAYMENT NOT STARTED', 'கட்டணம் தொடங்கவில்லை')}</span></div>
           {paymentStatus === 'paid' && <div className="payment-confirmed-panel" role="status"><Check size={42} /><strong>{tx('Payment confirmed', 'கட்டணம் உறுதிசெய்யப்பட்டது')}</strong><span>{phoneTransferOnly ? tx('Preparing your phone transfer…', 'தொலைபேசி பரிமாற்றம் தயாராகிறது…') : paymentMethod === 'wallet' && walletBalancePaise !== null ? tx(`Wallet balance after payment: INR ${(walletBalancePaise / 100).toFixed(2)}. Preparing your print page…`, `கட்டணத்திற்குப் பின் Wallet இருப்பு: INR ${(walletBalancePaise / 100).toFixed(2)}. அச்சுப் பக்கத்தைத் தயாரிக்கிறது…`) : tx('Payment received securely. Preparing your print page…', 'கட்டணம் பாதுகாப்பாகப் பெறப்பட்டது. உங்கள் அச்சுப் பக்கத்தைத் தயாரிக்கிறோம்…')}</span></div>}
           {phoneTransferOnly && files.some((file) => !file.pagesChecked) && <div className="payment-waiting" role="status">{tx('Counting scanned pages automatically…', 'ஸ்கேன் செய்த பக்கங்கள் தானாக எண்ணப்படுகின்றன…')}</div>}
           {phoneTransferOnly && files.some((file) => file.pagesChecked && !file.pages) && <div className="payment-error" role="alert">{tx('Pages could not be counted. Return to the scanned documents and try again.', 'பக்கங்களை எண்ண முடியவில்லை. ஸ்கேன் செய்த ஆவணங்களுக்குத் திரும்பி மீண்டும் முயற்சிக்கவும்.')}</div>}
@@ -2161,57 +2334,42 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
               ? <button className="text-button" disabled={['creating', 'waiting'].includes(paymentStatus)} onClick={() => onBackToDocuments ? onBackToDocuments() : setStage('options')}><ArrowLeft size={15} /> {tx('Back to scanned documents', 'ஸ்கேன் செய்யப்பட்ட ஆவணங்களுக்குத் திரும்பு')}</button>
               : <button className="text-button" disabled={['creating', 'waiting'].includes(paymentStatus)} onClick={() => { setPaymentStatus('setup'); setPaymentError(''); setStage('options'); }}><ArrowLeft size={15} /> {tx('Back to Print options', 'Print விருப்பங்களுக்குத் திரும்பு')}</button>}
           </div>
-          <div className="payment-layout"><div className="payment-qr-column"><div className="payment-qr">{paymentImageUrl ? <img className="payment-qr-image" src={paymentImageUrl} alt={tx('Razorpay UPI payment QR', 'Razorpay UPI கட்டண QR')} /> : <div className="qr-placeholder"><QrCode size={38} /><span>{paymentStatus === 'creating' ? tx('Creating payment QR…', 'கட்டண QR உருவாகிறது…') : tx('Preparing the payment QR…', 'கட்டண QR தயாராகிறது…')}</span></div>}</div><strong>{tx('Scan with Google Pay or another UPI app', 'Google Pay அல்லது UPI app மூலம் ஸ்கேன் செய்யுங்கள்')}</strong><span>{tx('Single-use QR · exact amount only', 'ஒருமுறை பயன்படுத்தும் QR · சரியான தொகை')}</span></div><div className="payment-detail-column">
+          <div className="payment-layout"><div className="payment-qr-column">
+            <div className="payment-method-accordion">
+              <h2>{tx('Choose a payment method', 'கட்டண முறையைத் தேர்ந்தெடுக்கவும்')}</h2>
+              <section className={`payment-method-option ${paymentMethodExpanded === 'upi' ? 'expanded' : ''}`}>
+                <button type="button" className="payment-method-toggle" aria-expanded={paymentMethodExpanded === 'upi'} aria-controls="upi-payment-modal" disabled={['creating', 'waiting'].includes(paymentStatus) && paymentMethod !== 'upi'} onClick={() => togglePaymentMethod('upi')}>
+                  <span><strong>{tx('Pay by UPI', 'UPI மூலம் செலுத்துங்கள்')}</strong><small>{tx('Scan a single-use QR with any UPI app.', 'எந்த UPI app-யிலும் ஒருமுறை QR-ஐ ஸ்கேன் செய்யுங்கள்.')}</small></span><ChevronDown size={18} />
+                </button>
+              </section>
+              {!phoneTransferOnly && <section className={`payment-method-option ${paymentMethodExpanded === 'wallet' ? 'expanded' : ''}`}>
+                <button type="button" className="payment-method-toggle" aria-expanded={paymentMethodExpanded === 'wallet'} aria-controls="wallet-payment-details" disabled={['creating', 'waiting'].includes(paymentStatus) && paymentMethod !== 'wallet'} onClick={() => togglePaymentMethod('wallet')}>
+                  <span><strong>{tx('Pay by Student Wallet', 'Student Wallet மூலம் செலுத்துங்கள்')}</strong><small>{tx('Use your Student ID and six-digit print PIN.', 'உங்கள் Student ID மற்றும் ஆறு இலக்க print PIN-ஐப் பயன்படுத்தவும்.')}</small></span><ChevronDown size={18} />
+                </button>
+                {paymentMethodExpanded === 'wallet' && <div className="payment-method-content" id="wallet-payment-details">
+                  <p>{paymentStatus === 'waiting'
+                    ? tx('A previous request may have reached the central ledger. Keep the same student details and retry with your print PIN when the central connection is available. Do not select another payment method until this request is resolved.', 'முந்தைய கோரிக்கை மைய லெட்ஜரை அடைந்திருக்கலாம். அதே student விவரங்களுடன் மைய இணைப்பு கிடைக்கும்போது print PIN மூலம் மீண்டும் முயற்சிக்கவும். இந்தக் கோரிக்கை தீரும் வரை வேறு கட்டண முறையைத் தேர்ந்தெடுக்க வேண்டாம்.')
+                    : tx('Enter the institution, department, Student ID, and six-digit print PIN created in the mobile app.', 'மொபைல் செயலியில் உருவாக்கிய institution, department, Student ID மற்றும் ஆறு இலக்க print PIN-ஐ உள்ளிடவும்.')}</p>
+                  {!walletAvailable && <p className="payment-error" role="alert">{tx('The central student wallet is currently unavailable. Check the station wallet configuration and central service.', 'மைய student wallet தற்போது கிடைக்கவில்லை. நிலைய wallet அமைப்பு மற்றும் மைய சேவையைச் சரிபார்க்கவும்.')}</p>}
+                  {walletRefundStatus === 'refunded' && <div className="payment-waiting" role="status">{tx('The failed print was refunded to your wallet. You can try paying again.', 'தோல்வியடைந்த அச்சுப் பணம் Wallet-க்கு திருப்பிச் செலுத்தப்பட்டது. மீண்டும் செலுத்தலாம்.')}</div>}
+                  {['setup', 'failed', 'waiting'].includes(paymentStatus) && <>
+                    <label htmlFor="print-institution-code">{tx('Institution code', 'Institution code')}<input id="print-institution-code" autoComplete="off" maxLength={32} value={studentInstitutionCode} readOnly={paymentStatus === 'waiting'} onChange={(event) => setStudentInstitutionCode(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32))} placeholder="COLLEGE-A" /></label>
+                    <label htmlFor="print-department-code">{tx('Department / class code', 'Department / class code')}<input id="print-department-code" autoComplete="off" maxLength={32} value={studentDepartmentCode} readOnly={paymentStatus === 'waiting'} onChange={(event) => setStudentDepartmentCode(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32))} placeholder="CSE" /></label>
+                    <label htmlFor="print-student-id">{tx('Student ID', 'Student ID')}<input id="print-student-id" autoComplete="off" maxLength={64} value={studentId} readOnly={paymentStatus === 'waiting'} onChange={(event) => setStudentId(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 64))} placeholder="STU-001" /></label>
+                    <label htmlFor="print-wallet-pin">{tx('Six-digit print PIN', 'ஆறு இலக்க print PIN')}<input id="print-wallet-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={walletPin} onChange={(event) => setWalletPin(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
+                    <button type="button" className="primary-button full-button" disabled={!walletAvailable || !studentInstitutionCode || !studentDepartmentCode || !studentId || walletPin.length !== 6 || !canContinue} onClick={() => void payWithWallet()}>{paymentStatus === 'waiting' ? tx('Retry student payment', 'Student கட்டணத்தை மீண்டும் முயற்சிக்கவும்') : tx('Pay with Student Wallet', 'Student Wallet மூலம் செலுத்துங்கள்')} <ArrowRight size={16} /></button>
+                  </>}
+                </div>}
+              </section>}
+            </div>
+            </div>
+            <div className="payment-detail-column">
             <div className="amount-card"><span>{tx('AMOUNT DUE', 'செலுத்த வேண்டிய தொகை')}</span><strong><small>INR</small> {total.toFixed(2)}</strong><div className="amount-summary">{files.length} {tx('document(s)', 'ஆவணங்கள்')} <i /> {totalSheets} {tx('printed page(s)', 'Print பக்கங்கள்')}</div></div>
-            <div className="payment-notice"><ShieldCheck size={16} /><span>{phoneTransferOnly
-              ? tx('Razorpay verifies the captured payment server-side before the phone-sharing page opens. A QR scan or payment message alone is not proof of payment.', 'தொலைபேசி பகிர்வுப் பக்கம் திறப்பதற்கு முன் Razorpay சரிபார்க்கப்பட்ட கட்டணத்தை சேவையகத்தில் சரிபார்க்கிறது. QR ஸ்கேன் அல்லது கட்டணச் செய்தி மட்டும் கட்டணச் சான்றல்ல.')
-              : tx('Razorpay verifies the captured payment server-side before printing is enabled. A QR scan or payment message alone is not proof of payment.', 'அச்சிடுதல் இயக்கப்படுவதற்கு முன் Razorpay சரிபார்க்கப்பட்ட கட்டணத்தை சேவையகத்தில் சரிபார்க்கிறது. QR ஸ்கேன் அல்லது கட்டணச் செய்தி மட்டும் கட்டணச் சான்றல்ல.')}</span></div>
-            {!phoneTransferOnly && paymentStatus === 'setup' && paymentMethod === 'upi'
-              && !paymentMethodSelected &&
-              <div className="operator-auth-panel">
-                <strong>{tx('Choose a payment method', 'கட்டண முறையைத் தேர்ந்தெடுக்கவும்')}</strong>
-                <p>{tx('Pay with UPI or use a student wallet.', 'UPI மூலம் அல்லது student wallet மூலம் செலுத்துங்கள்.')}</p>
-                <button type="button" className="primary-button full-button" onClick={() => {
-                  setPaymentMethodSelected(true);
-                  void confirmPaymentMethod('upi');
-                }}>{tx('Pay with UPI', 'UPI மூலம் செலுத்துங்கள்')} <ArrowRight size={16} /></button>
-                <p>{tx('Students can pay with their central wallet using institution, department, Student ID, and print PIN.', 'Institution, department, Student ID மற்றும் print PIN மூலம் மாணவர்கள் மைய Wallet-ல் செலுத்தலாம்.')}</p>
-                {!walletAvailable && <p className="payment-error" role="alert">{tx('The central student wallet is currently unavailable. Check the station wallet configuration and central service.', 'மைய student wallet தற்போது கிடைக்கவில்லை. நிலைய wallet அமைப்பு மற்றும் மைய சேவையைச் சரிபார்க்கவும்.')}</p>}
-                <button type="button" className="primary-button full-button" onClick={() => {
-                  setPaymentMethod('wallet');
-                  setPaymentMethodSelected(true);
-                  setPaymentError('');
-                }}>{tx('Pay with Student Wallet', 'Student Wallet மூலம் செலுத்துங்கள்')} <ArrowRight size={16} /></button>
-              </div>}
-            {!phoneTransferOnly && paymentStatus === 'failed' && paymentMethod === 'upi' &&
-              <div className="operator-auth-panel">
-                <strong>{tx('Use a Student Wallet', 'Student Wallet-ஐ பயன்படுத்துங்கள்')}</strong>
-                <p>{tx('Students can pay with their central wallet using institution, department, Student ID, and print PIN.', 'Institution, department, Student ID மற்றும் print PIN மூலம் மாணவர்கள் மைய Wallet-ல் செலுத்தலாம்.')}</p>
-                <button type="button" className="primary-button full-button" onClick={() => {
-                  setPaymentMethod('wallet');
-                  setPaymentMethodSelected(true);
-                  setPaymentError('');
-                }}>{tx('Pay with Student Wallet', 'Student Wallet மூலம் செலுத்துங்கள்')} <ArrowRight size={16} /></button>
-              </div>}
-            {!phoneTransferOnly && ['setup', 'failed'].includes(paymentStatus) && paymentMethod === 'wallet' &&
-              <div className="operator-auth-panel">
-                <button type="button" className="outline-button full-button" onClick={() => {
-                  setPaymentMethod('upi');
-                  setPaymentError('');
-                }}>{tx('Use UPI instead', 'UPI மூலம் செலுத்துங்கள்')} <ArrowRight size={16} /></button>
-              </div>}
-            {paymentMethod === 'wallet' && ['setup', 'failed', 'waiting'].includes(paymentStatus) && <div className="operator-auth-panel">
-              <strong>{tx('Pay with Student Wallet', 'Student Wallet மூலம் செலுத்துங்கள்')}</strong>
-              <p>{paymentStatus === 'waiting'
-                ? tx('A previous request may have reached the central ledger. Keep the same student details and retry with your print PIN when the central connection is available. Do not select another payment method until this request is resolved.', 'முந்தைய கோரிக்கை மைய லெட்ஜரை அடைந்திருக்கலாம். அதே student விவரங்களுடன் மைய இணைப்பு கிடைக்கும்போது print PIN மூலம் மீண்டும் முயற்சிக்கவும். இந்தக் கோரிக்கை தீரும் வரை வேறு கட்டண முறையைத் தேர்ந்தெடுக்க வேண்டாம்.')
-                : tx('Enter the institution, department, student ID, and six-digit print PIN created in the mobile app. The station must be connected to the central wallet service.', 'மொபைல் செயலியில் உருவாக்கிய institution, department, student ID மற்றும் ஆறு இலக்க print PIN-ஐ உள்ளிடவும். நிலையம் மைய Wallet சேவையுடன் இணைந்திருக்க வேண்டும்.')}</p>
-              {walletRefundStatus === 'refunded' && <div className="payment-waiting" role="status">{tx('The failed print was refunded to your wallet. You can try paying again.', 'தோல்வியடைந்த அச்சுப் பணம் Wallet-க்கு திருப்பிச் செலுத்தப்பட்டது. மீண்டும் செலுத்தலாம்.')}</div>}
-              <label htmlFor="print-institution-code">{tx('Institution code', 'Institution code')}<input id="print-institution-code" autoComplete="off" maxLength={32} value={studentInstitutionCode} readOnly={paymentStatus === 'waiting'} onChange={(event) => setStudentInstitutionCode(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32))} placeholder="COLLEGE-A" /></label>
-              <label htmlFor="print-department-code">{tx('Department / class code', 'Department / class code')}<input id="print-department-code" autoComplete="off" maxLength={32} value={studentDepartmentCode} readOnly={paymentStatus === 'waiting'} onChange={(event) => setStudentDepartmentCode(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32))} placeholder="CSE" /></label>
-              <label htmlFor="print-student-id">{tx('Student ID', 'Student ID')}<input id="print-student-id" autoComplete="off" maxLength={64} value={studentId} readOnly={paymentStatus === 'waiting'} onChange={(event) => setStudentId(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 64))} placeholder="STU-001" /></label>
-              <label htmlFor="print-wallet-pin">{tx('Six-digit print PIN', 'ஆறு இலக்க print PIN')}<input id="print-wallet-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={walletPin} onChange={(event) => setWalletPin(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
-              <button type="button" className="primary-button full-button" disabled={!walletAvailable || !studentInstitutionCode || !studentDepartmentCode || !studentId || walletPin.length !== 6 || !canContinue} onClick={() => void payWithWallet()}>{paymentStatus === 'waiting' ? tx('Retry student payment', 'Student கட்டணத்தை மீண்டும் முயற்சிக்கவும்') : tx('Pay with Student Wallet', 'Student Wallet மூலம் செலுத்துங்கள்')} <ArrowRight size={16} /></button>
-            </div>}
+            <div className="payment-notice"><ShieldCheck size={16} /><span>{paymentMethod === 'wallet'
+              ? tx('The central Student Wallet verifies the balance and records payment before printing is enabled.', 'அச்சிடுதல் இயக்கப்படுவதற்கு முன் மைய Student Wallet இருப்பைச் சரிபார்த்து கட்டணத்தைப் பதிவு செய்கிறது.')
+              : phoneTransferOnly
+                ? tx('Razorpay verifies the captured payment server-side before the phone-sharing page opens. A QR scan or payment message alone is not proof of payment.', 'தொலைபேசி பகிர்வுப் பக்கம் திறப்பதற்கு முன் Razorpay சரிபார்க்கப்பட்ட கட்டணத்தை சேவையகத்தில் சரிபார்க்கிறது. QR ஸ்கேன் அல்லது கட்டணச் செய்தி மட்டும் கட்டணச் சான்றல்ல.')
+                : tx('Razorpay verifies the captured payment server-side before printing is enabled. A QR scan or payment message alone is not proof of payment.', 'அச்சிடுதல் இயக்கப்படுவதற்கு முன் Razorpay சரிபார்க்கப்பட்ட கட்டணத்தை சேவையகத்தில் சரிபார்க்கிறது. QR ஸ்கேன் அல்லது கட்டணச் செய்தி மட்டும் கட்டணச் சான்றல்ல.')}</span></div>
             {paymentMethod === 'cash' && (paymentStatus === 'setup' || paymentStatus === 'failed') && <div className="operator-auth-panel">
               <strong>{tx('Station authenticator', 'நிலைய authenticator')}</strong>
               {!operatorTotpConfigured ? <>
@@ -2226,18 +2384,25 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
               </>}
               {operatorSetupNotice && <div className="payment-waiting" role="status">{operatorSetupNotice}</div>}
             </div>}
-            {paymentMethod === 'upi' && paymentStatus === 'failed' && <div className="operator-auth-panel">
-              <strong>{tx('UPI payment', 'UPI கட்டணம்')}</strong>
-              <p>{phoneTransferOnly
-                ? tx('Create a single-use QR for this exact amount. Razorpay must verify the payment before the station shows the document-sharing QR. No authenticator code is needed.', 'இந்தச் சரியான தொகைக்கான ஒருமுறை QR-ஐ உருவாக்கவும். ஆவணப் பகிர்வு QR காட்டுவதற்கு முன் Razorpay கட்டணத்தைச் சரிபார்க்க வேண்டும். Authenticator code தேவையில்லை.')
-                : tx('Create a single-use QR for this exact amount. The station will verify the captured payment with Razorpay before enabling printing. No authenticator code is needed.', 'இந்தச் சரியான தொகைக்கு ஒருமுறை பயன்படுத்தும் QR உருவாக்கப்படும். அச்சிடுவதற்கு முன் Razorpay மூலம் நிலையம் கட்டணத்தைச் சரிபார்க்கும். Authenticator code தேவையில்லை.')}</p>
-              <button className="primary-button full-button" disabled={!sessionId || !canContinue} onClick={() => void confirmPaymentMethod('upi')}>{tx('Retry UPI payment', 'UPI கட்டணத்தை மீண்டும் முயற்சிக்கவும்')} <ArrowRight size={16} /></button>
-            </div>}
             {paymentStatus === 'creating' && <div className="payment-waiting" role="status">{paymentMethod === 'cash' ? tx('Recording cash confirmation…', 'ரொக்க உறுதிப்பாடு பதிவு செய்யப்படுகிறது…') : paymentMethod === 'wallet' ? tx('Checking central wallet balance…', 'மைய Wallet இருப்பைச் சரிபார்க்கிறது…') : tx('Creating payment QR…', 'கட்டண QR உருவாகிறது…')}</div>}
             {paymentStatus === 'waiting' && paymentMethod === 'upi' && <div className="payment-waiting" role="status"><strong>{phoneTransferOnly ? tx('Please wait for payment verification. The phone-sharing page will open automatically.', 'கட்டணம் சரிபார்க்கப்படும் வரை காத்திருக்கவும். தொலைபேசி பகிர்வுப் பக்கம் தானாகத் திறக்கும்.') : tx('Please wait up to 30 seconds after your successful payment. We will take you to collect your print.', 'கட்டணம் வெற்றிகரமாக முடிந்த பிறகு 30 விநாடிகள் வரை காத்திருக்கவும். உங்கள் அச்சைப் பெறும் பக்கத்திற்கு உங்களை அழைத்துச் செல்வோம்.')}</strong></div>}
             {paymentError && <div className="payment-error" role="alert"><CircleAlert size={17} /><div><strong>Payment status</strong><span>{paymentError}</span></div></div>}
           </div></div>
           </>}
+          {paymentMethodExpanded === 'upi' && <div className="payment-qr-modal-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setPaymentMethodExpanded(null); }}>
+            <section className="payment-qr-modal" id="upi-payment-modal" role="dialog" aria-modal="true" aria-label={tx('UPI payment QR code', 'UPI கட்டண QR குறியீடு')} onKeyDown={(event) => { if (event.key === 'Escape') setPaymentMethodExpanded(null); }}>
+              <header className="payment-qr-modal-header">
+                <button type="button" className="icon-button" autoFocus aria-label={tx('Close payment QR', 'கட்டண QR-ஐ மூடு')} onClick={() => setPaymentMethodExpanded(null)}><X size={19} /></button>
+              </header>
+              {['waiting', 'paid'].includes(paymentStatus) && paymentImageUrl
+                ? <img className="payment-qr-modal-image" src={paymentImageUrl} alt={tx('UPI payment QR code', 'UPI கட்டண QR குறியீடு')} />
+                : <div className="payment-qr-modal-status" role="status"><LoaderCircle className="payment-progress-spin" size={28} /><span>{paymentStatus === 'failed' ? tx('Could not create the payment QR.', 'கட்டண QR-ஐ உருவாக்க முடியவில்லை.') : tx('Creating payment QR…', 'கட்டண QR உருவாகிறது…')}</span></div>}
+              {paymentStatus === 'failed' && <>
+                {paymentError && <div className="payment-error" role="alert"><CircleAlert size={17} /><span>{paymentError}</span></div>}
+                <button type="button" className="primary-button full-button" disabled={!sessionId || !canContinue} onClick={() => void confirmPaymentMethod('upi')}>{tx('Retry UPI payment', 'UPI கட்டணத்தை மீண்டும் முயற்சிக்கவும்')} <ArrowRight size={16} /></button>
+              </>}
+            </section>
+          </div>}
         </section>}
 
         {stage === 'phone-transfer' && phoneTransferOnly && paymentStatus === 'paid' && scanPhoneTransfer && <section className="flow-panel phone-transfer-stage">
@@ -2279,6 +2444,14 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
                 ? <div className="payment-waiting" role="status"><span className="live-dot" />{tx(`${printerQueueCount ?? '…'} job(s) remain in the printer queue. Please wait for the queue to empty.`, `அச்சுப்பொறி வரிசையில் ${printerQueueCount ?? '…'} வேலை(கள்) உள்ளன. வரிசை காலியாகும் வரை காத்திருக்கவும்.`)}</div>
                 : <>
                   {collectionStatus === null ? <div className="collection-confirmation" role="group" aria-label={tx('Print collection confirmation', 'அச்சுப் பிரதிகளைப் பெற்றதை உறுதிசெய்யவும்')}><strong>{tx('Printer queue is empty. Have you received your printouts?', 'அச்சுப்பொறி வரிசை காலியாக உள்ளது. உங்கள் அச்சுப் பிரதிகளைப் பெற்றுவிட்டீர்களா?')}</strong><div><button className="collection-button received" onClick={() => setCollectionStatus('received')}><Check size={16} /> {tx('Received', 'ஆம், பெற்றுவிட்டேன்')}</button><button className="collection-button not-received" onClick={() => setCollectionStatus('not-received')}><CircleAlert size={16} /> {tx('Not received', 'இல்லை, இன்னும் கிடைக்கவில்லை')}</button></div></div> : <div className={`collection-result ${collectionStatus}`} role="status">{collectionStatus === 'received' ? <Check size={16} /> : <CircleAlert size={16} />}{collectionStatus === 'received' ? tx('Collection confirmed', 'அச்சுப் பிரதிகளைப் பெற்றது உறுதிசெய்யப்பட்டது') : tx('Please ask the attendant for help', 'உதவிக்கு நிலையப் பணியாளரை அணுகவும்')}</div>}
+                  {collectionStatus === 'received' && usbFilesImported && <div className="usb-eject-panel">
+                    <p>{tx('Your printouts are ready. Safely remove your USB drive when finished.', 'உங்கள் அச்சுப் பிரதிகள் தயார். முடிந்ததும் USB இயக்ககத்தைப் பாதுகாப்பாக அகற்றவும்.')}</p>
+                    <button type="button" className="outline-button" disabled={usbEjectBusy || usbEjectComplete} onClick={() => void safelyRemoveUsbDrive()}>
+                      <HardDrive size={16} /> {usbEjectBusy ? tx('Safely removing…', 'பாதுகாப்பாக அகற்றுகிறது…') : usbEjectComplete ? tx('USB drive safely removed', 'USB இயக்ககம் பாதுகாப்பாக அகற்றப்பட்டது') : tx('Safely remove USB drive', 'USB இயக்ககத்தைப் பாதுகாப்பாக அகற்று')}
+                    </button>
+                    {usbEjectError && <p className="usb-eject-error" role="alert">{usbEjectError} {tx('This does not affect PrinScaX or your print job.', 'இதனால் PrinScaX அல்லது உங்கள் அச்சு வேலை பாதிக்கப்படாது.')}</p>}
+                    {usbEjectComplete && <p className="usb-eject-success" role="status">{tx('Windows confirmed the USB drive is safe to remove. Your print job is complete.', 'USB இயக்ககத்தை அகற்றுவது பாதுகாப்பானது என Windows உறுதிப்படுத்தியது. உங்கள் அச்சு வேலை முடிந்தது.')}</p>}
+                  </div>}
                   <div className="print-submitted"><Check size={17} /> {tx('Printer queue is empty', 'அச்சுப்பொறி வரிசை காலியாக உள்ளது')}</div>
                 </>}
           </> : <button className="primary-button print-submit" disabled={printState === 'printing'} onClick={() => void sendToPrinter()}><Printer size={17} /> {printState === 'printing' ? tx('Printing…', 'Print ஆகிறது…') : printState === 'failed' ? tx('Retry printing', 'மீண்டும் Print') : tx('Send to printer', 'Printer-க்கு அனுப்பு')}</button>}
@@ -2286,6 +2459,14 @@ function PrintStation({ onBackToServices, onStartNewJob, onBackToDocuments, onPa
         </section>}
 
         <footer className="site-footer"><span><ShieldCheck size={14} /> {phoneTransferOnly ? tx('Transfer files are removed when the link expires.', 'இணைப்பு காலாவதியாகும்போது பரிமாற்றக் கோப்புகள் நீக்கப்படும்.') : tx('Files are removed after printing or when the session expires.', 'Print முடிந்ததும் அல்லது அமர்வு காலாவதியானதும் கோப்புகள் நீக்கப்படும்.')}</span>{!phoneTransferOnly && <span className="footer-tools">{testPrintNote && <span role="status">{testPrintNote}</span>}<button className="text-button" disabled={testPrintBusy} onClick={() => void printTestPage()}><Printer size={14} /> {testPrintBusy ? tx('Printing…', 'Print ஆகிறது…') : tx('Print a test page', 'சோதனை Print')}</button></span>}</footer>
+
+        {stage === 'receive' && usbActivity === 'checking' && <div className="modal-overlay usb-scan-overlay">
+          <section className="usb-scan-dialog" role="alertdialog" aria-modal="true" aria-labelledby="usb-scan-title" aria-describedby="usb-scan-description">
+            <LoaderCircle className="usb-scan-spinner" size={34} aria-hidden="true" />
+            <h2 id="usb-scan-title">{tx('Scanning your selected files', 'நீங்கள் தேர்ந்தெடுத்த கோப்புகளை ஸ்கேன் செய்கிறது')}</h2>
+            <p id="usb-scan-description">{tx('Please wait up to 30 seconds. Windows Defender is scanning your files before they are added. If the check takes longer, keep waiting; PrinScaX will continue when it finishes.', 'தயவுசெய்து 30 விநாடிகள் வரை காத்திருக்கவும். சேர்ப்பதற்கு முன் Windows Defender உங்கள் கோப்புகளை ஸ்கேன் செய்கிறது. அதிக நேரம் எடுத்தால், ஸ்கேன் முடியும் வரை காத்திருக்கவும்; முடிந்ததும் PrinScaX தொடரும்.')}</p>
+          </section>
+        </div>}
 
         {showImageAdjustment && (
           <ImageAdjustmentModal

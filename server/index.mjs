@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { hostname, networkInterfaces, tmpdir } from 'node:os';
-import { basename, extname, join, resolve, sep } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -610,48 +610,102 @@ function assertUsbDrive(drive) {
   return normalized;
 }
 
-async function scanUsbDrives() {
+async function detectUsbDrives() {
   const drives = await removableDrives();
-  if (!drives.length) return { drives: [], clean: false, error: 'no-usb-device' };
-  for (const drive of drives) {
-    try {
-      const candidates = await listUsbFiles(drive);
-      if (!candidates.length) continue;
-      const scanDirectory = await mkdtemp(join(tmpdir(), 'printdesk-usb-scan-'));
-      try {
-        for (const [index, file] of candidates.entries()) {
-          await copyFile(join(`${drive}\\`, file.path), join(scanDirectory, `${index}-${basename(file.name)}`));
-        }
-        const scanPath = scanDirectory.replace(/'/g, "''");
-        await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-MpScan -ScanPath '${scanPath}'`], { windowsHide: true, timeout: 300_000 });
-      } finally {
-        await rm(scanDirectory, { recursive: true, force: true });
-      }
-    } catch (error) {
-      console.error(`USB scan failed for ${drive}:`, error.message);
-      const message = String(error.message || '').toLowerCase();
-      return { drives, clean: false, error: 'usb-scan-failed', reason: message.includes('scan is already in progress') ? 'scan-in-progress' : error.code === 'ETIMEDOUT' ? 'scan-timeout' : 'scan-command-failed' };
-    }
+  return drives.length ? { drives } : { drives: [], error: 'no-usb-device' };
+}
+
+async function ejectUsbDrive(drive) {
+  const normalizedDrive = assertUsbDrive(drive);
+  if (!(await removableDrives()).includes(normalizedDrive)) {
+    const error = new Error('usb-device-removed');
+    error.code = 'usb-device-removed';
+    throw error;
   }
-  return { drives, clean: true };
+  const letter = normalizedDrive[0];
+  const script = `
+$ErrorActionPreference = 'Stop'
+$partition = Get-Partition -DriveLetter '${letter}' -ErrorAction Stop
+$disk = Get-Disk -Number $partition.DiskNumber -ErrorAction Stop
+$diskDevice = Get-CimInstance Win32_DiskDrive | Where-Object { $_.Index -eq $disk.Number } | Select-Object -First 1
+if (-not $diskDevice -or -not $diskDevice.PNPDeviceID) { throw 'Could not identify the removable USB device.' }
+$ejectDeviceId = (Get-PnpDeviceProperty -InstanceId $diskDevice.PNPDeviceID -KeyName DEVPKEY_Device_Parent -ErrorAction Stop).Data
+if (-not $ejectDeviceId) { throw 'Could not identify the USB device parent for safe removal.' }
+Add-Type -TypeDefinition @"
+using System.Runtime.InteropServices;
+using System.Text;
+public static class PrintdeskUsbEject {
+  [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+  public static extern int CM_Locate_DevNodeW(out uint deviceNode, string deviceId, uint flags);
+  [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+  public static extern int CM_Request_Device_EjectW(uint deviceNode, out int vetoType, StringBuilder vetoName, int vetoNameLength, uint flags);
+}
+"@
+$deviceNode = [uint32]0
+$result = [PrintdeskUsbEject]::CM_Locate_DevNodeW([ref]$deviceNode, [string]$ejectDeviceId, 0)
+if ($result -ne 0) {
+  [pscustomobject]@{ success = $false; code = $result; vetoType = 0; vetoName = '' } | ConvertTo-Json -Compress
+  exit 0
+}
+$vetoType = [int]0
+$vetoName = New-Object System.Text.StringBuilder 260
+$result = [PrintdeskUsbEject]::CM_Request_Device_EjectW($deviceNode, [ref]$vetoType, $vetoName, $vetoName.Capacity, 0)
+if ($result -ne 0) {
+  [pscustomobject]@{ success = $false; code = $result; vetoType = $vetoType; vetoName = $vetoName.ToString() } | ConvertTo-Json -Compress
+  exit 0
+}
+[pscustomobject]@{ success = $true } | ConvertTo-Json -Compress
+`;
+  const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 15_000 });
+  let result;
+  try {
+    result = JSON.parse(stdout.trim());
+  } catch {
+    throw new Error('Windows did not return a safe-eject status.');
+  }
+  if (!result.success) {
+    const error = new Error(`Windows rejected safe eject (code ${result.code}, veto ${result.vetoType}: ${result.vetoName}).`);
+    error.code = [2, 3, 4, 5].includes(result.vetoType) ? 'usb-eject-in-use' : 'usb-eject-blocked';
+    throw error;
+  }
+}
+
+async function scanSelectedUsbFiles(files) {
+  const scanDirectory = await mkdtemp(join(tmpdir(), 'printdesk-usb-scan-'));
+  try {
+    for (const [index, file] of files.entries()) {
+      await copyFile(file.sourcePath, join(scanDirectory, `${index}${file.extension}`));
+    }
+    const scanPath = scanDirectory.replace(/'/g, "''");
+    await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Start-MpScan -ScanPath '${scanPath}'`], { windowsHide: true, timeout: 300_000 });
+    return await Promise.all(files.map((file, index) => readFile(join(scanDirectory, `${index}${file.extension}`))));
+  } finally {
+    await rm(scanDirectory, { recursive: true, force: true });
+  }
 }
 
 async function listUsbFiles(drive) {
   const root = `${assertUsbDrive(drive)}\\`;
   const files = [];
-  const walk = async (directory) => {
+  const pendingDirectories = [root];
+  while (pendingDirectories.length) {
+    const directory = pendingDirectories.pop();
     for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (entry.name.startsWith('$') || entry.name === 'System Volume Information' || entry.name === 'RECYCLER') continue;
+      if (entry.isDirectory() && (entry.name.startsWith('$') || entry.name === 'System Volume Information' || entry.name === 'RECYCLER')) continue;
       const path = join(directory, entry.name);
-      if (entry.isDirectory()) await walk(path);
-      else if (entry.isFile() && usbAllowedExtensions.has(extname(entry.name).toLowerCase())) {
-        const info = await stat(path);
-        if (info.size > 0 && info.size <= maxMediaBytes) files.push({ path: path.slice(root.length), name: entry.name, size: info.size, type: extname(entry.name).toLowerCase() });
-      }
+      if (entry.isDirectory()) pendingDirectories.push(path);
+      else if (entry.isFile() && usbAllowedExtensions.has(extname(entry.name).toLowerCase())) files.push({ path: path.slice(root.length), name: entry.name, type: extname(entry.name).toLowerCase() });
     }
-  };
-  await walk(root);
-  return files.slice(0, maxFilesPerSession);
+  }
+  const withSizes = [];
+  for (let index = 0; index < files.length; index += 32) {
+    const batch = await Promise.all(files.slice(index, index + 32).map(async (file) => {
+      const info = await stat(join(root, file.path));
+      return { ...file, size: info.size };
+    }));
+    withSizes.push(...batch);
+  }
+  return withSizes.sort((first, second) => first.path.localeCompare(second.path, undefined, { sensitivity: 'base' }));
 }
 
 async function razorpayRequest(path, options = {}) {
@@ -1549,9 +1603,27 @@ const server = createServer(async (request, response) => {
     if (url.pathname === '/api/usb/scan' && request.method === 'POST') {
       if (!isStationOperatorAddress(request.socket.remoteAddress)) return sendJson(response, 403, { error: 'usb-control-local-only' });
       try {
-        return sendJson(response, 200, await scanUsbDrives());
+        return sendJson(response, 200, await detectUsbDrives());
       } catch {
         return sendJson(response, 503, { error: 'usb-detection-failed' });
+      }
+    }
+
+    if (url.pathname === '/api/usb/eject' && request.method === 'POST') {
+      if (!isStationOperatorAddress(request.socket.remoteAddress)) return sendJson(response, 403, { error: 'usb-control-local-only' });
+      let payload;
+      try { payload = JSON.parse((await readBody(request, 50_000)).toString('utf8')); } catch { return sendJson(response, 400, { error: 'invalid-json' }); }
+      let drive;
+      try { drive = assertUsbDrive(payload.drive); } catch { return sendJson(response, 400, { error: 'invalid-usb-drive' }); }
+      try {
+        await ejectUsbDrive(drive);
+        return sendJson(response, 200, { drive, ejected: true });
+      } catch (error) {
+        console.error(`USB safe eject failed for ${drive}:`, error.message);
+        const deviceRemoved = error.code === 'usb-device-removed';
+        const ejectBlocked = ['usb-eject-in-use', 'usb-eject-blocked'].includes(error.code);
+        const errorCode = deviceRemoved ? 'usb-device-removed' : ejectBlocked ? error.code : 'usb-eject-failed';
+        return sendJson(response, deviceRemoved ? 410 : ejectBlocked ? 409 : 503, { error: errorCode });
       }
     }
 
@@ -1580,14 +1652,28 @@ const server = createServer(async (request, response) => {
       const selectedFiles = Array.isArray(payload.files) ? payload.files : [];
       if (!selectedFiles.length || selectedFiles.length > maxFilesPerSession - session.files.length) return sendJson(response, 400, { error: 'invalid-usb-file-selection' });
       const root = `${drive}\\`;
-      const added = [];
+      const filesToScan = [];
       for (const relativePath of selectedFiles) {
         if (typeof relativePath !== 'string' || relativePath.length > 260 || relativePath.includes('\0')) return sendJson(response, 400, { error: 'invalid-usb-file-path' });
         const sourcePath = resolve(root, relativePath);
         if (sourcePath !== root.slice(0, -1) && !sourcePath.startsWith(root)) return sendJson(response, 400, { error: 'invalid-usb-file-path' });
         const extension = extname(sourcePath).toLowerCase();
         if (!usbAllowedExtensions.has(extension)) return sendJson(response, 415, { error: 'unsupported-usb-file-type' });
-        const content = await readFile(sourcePath);
+        const info = await stat(sourcePath);
+        if (!info.isFile() || !info.size || info.size > maxMediaBytes) return sendJson(response, 413, { error: 'usb-file-size-invalid' });
+        filesToScan.push({ relativePath, sourcePath, extension });
+      }
+      let contents;
+      try {
+        contents = await scanSelectedUsbFiles(filesToScan);
+      } catch (error) {
+        console.error('Selected USB file scan failed:', error.message);
+        return sendJson(response, 503, { error: error.code === 'ETIMEDOUT' ? 'usb-scan-timeout' : 'usb-scan-failed' });
+      }
+      const added = [];
+      for (const [index, usbFile] of filesToScan.entries()) {
+        const { relativePath, extension } = usbFile;
+        const content = contents[index];
         if (!content.length || content.length > maxMediaBytes) return sendJson(response, 413, { error: 'usb-file-size-invalid' });
         const validSignature = extension === '.pdf' ? content.subarray(0, 5).toString('ascii') === '%PDF-'
           : ['.jpg', '.jpeg'].includes(extension) ? content.subarray(0, 2).toString('hex') === 'ffd8'
