@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { decodePDFRawStream, degrees, PDFDocument, PDFRawStream } from 'pdf-lib';
-import { convertFileToPdf, createPrintPreview, preparePrintFile } from './printing.mjs';
+import { convertFileToPdf, createPrintPreview, preparePrintFile, resolveSumatraPath } from './printing.mjs';
 
 function pngChunk(name, data) {
   const type = Buffer.from(name);
@@ -62,7 +62,25 @@ function assertFitsPage(matrices, width, height, pageWidth, pageHeight) {
     assert.ok(outputX >= -1e-8 && outputX <= pageWidth + 1e-8);
     assert.ok(outputY >= -1e-8 && outputY <= pageHeight + 1e-8);
   }
+
 }
+
+test('resolves SumatraPDF from the configured path or the standard per-user path', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'printdesk-sumatra-path-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const configuredPath = join(dir, 'configured', 'SumatraPDF.exe');
+  const defaultPath = join(dir, 'SumatraPDF', 'SumatraPDF.exe');
+  await mkdir(join(dir, 'configured'), { recursive: true });
+  await mkdir(join(dir, 'SumatraPDF'), { recursive: true });
+  await writeFile(configuredPath, '');
+  await writeFile(defaultPath, '');
+
+  assert.equal(await resolveSumatraPath({ SUMATRA_PATH: configuredPath }), configuredPath);
+  assert.equal(await resolveSumatraPath({
+    SUMATRA_PATH: join(dir, 'missing.exe'),
+    LOCALAPPDATA: dir,
+  }), defaultPath);
+});
 
 test('landscape rotates portrait image without shrinking or cropping it', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'printdesk-image-fit-'));
